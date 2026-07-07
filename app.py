@@ -5,7 +5,7 @@ import time
 import io
 
 # Configurazione della pagina web (deve essere la prima istruzione Streamlit)
-st.set_page_config(page_title="SHIELD E2E Mission Performance Model MHD", layout="wide")
+st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
 
 # ====================================================================
 # 1. FUNZIONI MATEMATICHE (Copia e incolla qui dal tuo simulator.py)
