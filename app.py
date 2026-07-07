@@ -66,7 +66,7 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
 # 2. USER INTERFACE ==
 # ====================
 
-st.sidebar.title("🧩 MHD Parameters")
+st.sidebar.title("📊 MHD Parameters")
 st.sidebar.markdown("---")
 
 # Main Switches (Flags)
