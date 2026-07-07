@@ -590,7 +590,7 @@ def esegui_simulazione(cfg):
 # ====================================================================
 # 4. IL FRONTEND WEB
 # ====================================================================
-st.title("🔭 SHIELD: Simulatore Fenomenologico Vento Solare 1D-MHD")
+st.title("🔭 SHIELD E2E Mission Performance Model")
 st.write("Usa la barra laterale per configurare i transienti e le proprietà del plasma.")
 
 if st.button("Lancia Simulazione Monte Carlo", type="primary"):
