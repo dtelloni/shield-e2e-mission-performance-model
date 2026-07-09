@@ -613,7 +613,7 @@ def esegui_simulazione(cfg):
     plt.tight_layout()
 
     # Magnetic Helicity
-    small_scale_h = 2.0
+    small_scale_h = 4.0
     large_scale_h = 64.0
     dj = 0.125
     pad = 1
@@ -658,7 +658,7 @@ def esegui_simulazione(cfg):
     cf = ax_top.contourf(time_hours, log_scales_h, hm, levels=contour_levels, cmap='RdBu_r', vmin=-max_hm, vmax=max_hm)
     ax_top.set_ylim(np.log2(large_scale_h), np.log2(small_scale_h))
 
-    y_ticks_val = [2, 4, 8, 16, 32, 64]
+    y_ticks_val = [4, 8, 16, 32, 64]
     ax_top.set_yticks(np.log2(y_ticks_val))
     ax_top.set_yticklabels(y_ticks_val)
 
