@@ -146,7 +146,7 @@ with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
     st.markdown("**Internal flux rope & shock parameters**")
     theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=90.0)
     phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=90.0)
-    asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=1.5)
+    asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=0.0)
     cme_v_jump_scale = st.number_input("CME shock velocity jump scale [km/s]", value=80.0)
     gap_shock_cme_hours = st.number_input("Time gap between shock and CME [h]", value=3.0)
     shock_cme_width_pts = st.number_input("CME shock transition width [# points]", value=2.0)
