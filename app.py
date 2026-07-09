@@ -99,6 +99,12 @@ with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
     p_param = st.slider("Intermittency level (p-model)", 0.5, 0.9, 0.72, step=0.01)
     t_break = st.number_input("Spectral break [s]", value=3600.0)
 
+    st.markdown("Reproducibility")
+    use_fixed_seed = st.radio("Use fixed master seed?", ['y', 'n'], index=1, horizontal=True)
+    fixed_seed_value = 0
+    if use_fixed_seed == 'y':
+        fixed_seed_value = st.number_input("Master seed value", value=0, step=1)
+
 # Expander: Spacecraft Orbital Parameters
 with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
     r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01)
@@ -139,8 +145,8 @@ with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
     fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.05, 1.0, 0.1)
 
     st.markdown("**Internal flux rope & shock parameters**")
-    theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=30.0)
-    phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=45.0)
+    theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=90.0)
+    phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=90.0)
     asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=1.5)
     cme_v_jump_scale = st.number_input("CME shock velocity jump scale [km/s]", value=80.0)
     gap_shock_cme_hours = st.number_input("Time gap between shock and CME [h]", value=3.0)
@@ -165,9 +171,15 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
     hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0)
     hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5)
 
+# Expander: Telemetry Gaps
+with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
+    nan_percentage = st.slider("Random telemetry losses [%]", 0.0, 20.0, 2.0, step=0.5)
+    num_holes = st.number_input("Number of continuous data gaps", min_value=0, max_value=50, value=3)
+    hole_width_pts = st.number_input("Width of continuous gaps [# points]", min_value=10, max_value=1000, value=100)
+
 # Dynamic Dictionary
 cfg = {
-    'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break},
+    'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break, 'use_fixed_seed': use_fixed_seed, 'fixed_seed_value': fixed_seed_value},
     'probe': {'r_au': r_au, 'lambda_probe_deg': lambda_probe_deg, 'phi_probe_deg': phi_probe_deg,},
     'flags': {'include_shock': include_shock, 'wind_type': wind_type, 'flux_rope': flux_rope, 'include_hcs': include_hcs},
     'background': {
@@ -187,7 +199,8 @@ cfg = {
         'gap_shock_cme_hours': gap_shock_cme_hours, 'shock_cme_width_pts': shock_cme_width_pts,
         'cme_shock_efficiency': cme_shock_efficiency
     },
-    'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip}
+    'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
+    'telemetry': {'nan_percentage': nan_percentage, 'num_holes': num_holes, 'hole_width_pts': hole_width_pts}
 }
 
 # =============================
@@ -213,7 +226,10 @@ def esegui_simulazione(cfg):
     t_array = np.arange(n_points)
     time_hours = t_array * dt / 3600.0
 
-    master_seed = int(time.time())
+    if sim['use_fixed_seed'] == 'y':
+        master_seed = int(sim['fixed_seed_value'])
+    else:
+        master_seed = int(time.time())
 
     # Large-scale Dynamics and Slow/Fast Wind Splicing
     v_fast = np.zeros(n_points)
@@ -430,6 +446,44 @@ def esegui_simulazione(cfg):
     b = np.sqrt(bx**2 + by**2 + bz**2)
     v = np.sqrt(vx**2 + vy**2 + vz**2)
 
+    # Telemetry gaps & downling simulation
+    gap_mask = np.zeros(n_points, dtype=bool)
+    rng_gaps = np.random.RandomState(master_seed + 27)
+
+    # 1. Random NaNs
+    num_nans = int((cfg['telemetry']['nan_percentage'] / 100.0) * n_points)
+    nan_indices = rng_gaps.choice(n_points, num_nans, replace=False)
+    gap_mask[nan_indices] = True
+
+    # 2. Continuous gaps
+    for _ in range(cfg['telemetry']['num_holes']):
+        hole_start = rng_gaps.randint(0, max(1, n_points - cfg['telemetry']['hole_width_pts']))
+        gap_mask[hole_start : hole_start + cfg['telemetry']['hole_width_pts']] = True
+
+    # Creating "Downlink" time series by inserting NaN values
+    bx_dl = np.where(gap_mask, np.nan, bx)
+    by_dl = np.where(gap_mask, np.nan, by)
+    bz_dl = np.where(gap_mask, np.nan, bz)
+    b_dl  = np.where(gap_mask, np.nan, b)
+    vx_dl = np.where(gap_mask, np.nan, vx)
+    vy_dl = np.where(gap_mask, np.nan, vy)
+    vz_dl = np.where(gap_mask, np.nan, vz)
+    v_dl  = np.where(gap_mask, np.nan, v)
+    n_dl  = np.where(gap_mask, np.nan, n_density)
+    t_dl  = np.where(gap_mask, np.nan, t_temperature)
+
+    # Linear interpolation for recovering time gaps and NaNs
+    def interpolate_gaps(arr, mask):
+        valid_idx = np.where(~mask)[0]
+        if len(valid_idx) == 0: return arr
+        interp_arr = np.copy(arr)
+        missing_idx = np.where(mask)[0]
+        interp_arr[mask] = np.interp(missing_idx, valid_idx, arr[valid_idx])
+        return interp_arr
+
+    by_interp = interpolate_gaps(by_dl, gap_mask)
+    bz_interp = interpolate_gaps(bz_dl, gap_mask)
+
     norm_fft = lambda x: np.fft.fft(x - np.mean(x)) / n_points
 
     fft_b_mag = norm_fft(b)
@@ -624,8 +678,8 @@ def esegui_simulazione(cfg):
     s1 = large_scale_h * sec_per_hour
     J = int(np.log2(s1 / s0) / dj)
 
-    wave_by, period, scale, coi = wavelet(by, dt, pad, dj, s0, J, mother)
-    wave_bz, period, scale, coi = wavelet(bz, dt, pad, dj, s0, J, mother)
+    wave_by, period, scale, coi = wavelet(by_interp, dt, pad, dj, s0, J, mother)
+    wave_bz, period, scale, coi = wavelet(bz_interp, dt, pad, dj, s0, J, mother)
 
     wave_by *= np.sqrt(2.0 * dt)
     wave_bz *= np.sqrt(2.0 * dt)
@@ -693,8 +747,40 @@ def esegui_simulazione(cfg):
     ax_bot.axhline(0, color='r', linestyle='--')
     ax_bot.set_xlim(min(time_hours), max(time_hours))
     ax_bot.set_xlabel(r'$Time\,\,[h]$')
-    ax_bot.set_ylabel(f'Scale-avg $H_m$\n{int(small_scale_h)}-{int(large_scale_h)} h')
+    ax_bot.set_ylabel(f'$Scale-avg\,\,H_m$\n{int(small_scale_h)}$-${int(large_scale_h)} $h$')
 
+    plt.tight_layout()
+
+    fig8, axs8 = plt.subplots(2, 2, figsize=(10, 8))
+    fig8.suptitle('Downlink magnetic field (with telemetry gaps)')
+    plot_timeseries(axs8[0,0], time_hours, bx_dl, r'$B_{x}$', r'$B_{x}\,\,[nT]$', True)
+    plot_timeseries(axs8[0,1], time_hours, by_dl, r'$B_{y}$', r'$B_{y}\,\,[nT]$', True)
+    plot_timeseries(axs8[1,0], time_hours, bz_dl, r'$B_{z}$', r'$B_{z}\,\,[nT]$', True)
+    plot_timeseries(axs8[1,1], time_hours, b_dl, r'$|B|$', r'$|B|\,\,[nT]$')
+    plt.tight_layout()
+
+    fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
+    fig2.suptitle('Solar wind plasma velocity at 0.84 au')
+    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$')
+    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True)
+    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True)
+    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$')
+    plt.tight_layout()
+
+    fig9, axs9 = plt.subplots(2, 2, figsize=(10, 8))
+    fig9.suptitle('Downlink solar wind plasma velocity (with telemetry gaps)')
+    plot_timeseries(axs9[0,0], time_hours, vx_dl, r'$V_{x}$', r'$V_{x}\,\,[km/s]$')
+    plot_timeseries(axs9[0,1], time_hours, vy_dl, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True)
+    plot_timeseries(axs9[1,0], time_hours, vz_dl, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True)
+    plot_timeseries(axs9[1,1], time_hours, v_dl, r'$|V|$', r'$|V|\,\,[km/s]$')
+    plt.tight_layout()
+
+    fig10, axs10 = plt.subplots(2, 2, figsize=(10, 8))
+    fig4.suptitle('Downlink solar wind plasma density and temperature (with telemetry gaps)')
+    plot_timeseries(axs10[0,0], time_hours, n_dl, r'$Density$', r'$Density\,\,[cm^{-3}]$')
+    plot_timeseries(axs10[0,1], time_hours, t_dl, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True)
+    axs10[1,0].axis('off')
+    axs10[1,1].axis('off')
     plt.tight_layout()
 
     # ===================================================
@@ -736,7 +822,7 @@ def esegui_simulazione(cfg):
     # Data extraction for download
     output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature))
 
-    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, output_data, master_seed, metrics_dict
+    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, output_data, master_seed, metrics_dict
 
 # ======================
 # == 5. WEB FRONT-END ==
@@ -751,7 +837,7 @@ st.write("Use the sidebar to configure the transients and solar wind plasma prop
 
 if st.button("Run simulation", type="primary"):
     with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
-        f0, f1, f2, f3, f4, f5, f6, f7, out_data, used_seed, metrics = esegui_simulazione(cfg)
+        f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, out_data, used_seed, metrics = esegui_simulazione(cfg)
 
         st.success('Simulation successfully completed!')
 
@@ -800,6 +886,15 @@ if st.button("Run simulation", type="primary"):
                 with col_fig:
                     st.pyplot(f6)
 
+        with tab_main_3:
+            tab_B_dl, tab_V_dl, tab_Density_Temp_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
+            with tab_B_dl:
+                st.pyplot(f8)
+            with tab_V_dl:
+                st.pyplot(f9)
+            with tab_Density_Temp_dl:
+                st.pyplot(f10)
+
         with tab_main_4:
             tab_cme_det, tab_DBM_TT_pred, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "DBM-based prediction of CME transit time", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
             with tab_cme_det:
@@ -814,6 +909,6 @@ if st.button("Run simulation", type="primary"):
         st.download_button(
             label="💾 Download complete simulated data set (as txt file)",
             data=buffer.getvalue(),
-            file_name=f"shield_timeseries.txt",
+            file_name=f"shield_timeseries_{used_seed}.txt",
             mime="text/plain"
         )
