@@ -99,7 +99,6 @@ with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
     p_param = st.slider("Intermittency level (p-model)", 0.5, 0.9, 0.72, step=0.01)
     t_break = st.number_input("Spectral break [s]", value=3600.0)
 
-    st.markdown("Reproducibility")
     use_fixed_seed = st.radio("Use fixed master seed?", ['y', 'n'], index=1, horizontal=True)
     fixed_seed_value = 0
     if use_fixed_seed == 'y':
