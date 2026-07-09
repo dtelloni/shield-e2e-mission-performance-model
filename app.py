@@ -3,12 +3,14 @@ import numpy as np
 import matplotlib.pyplot as plt
 import time
 import io
+import scipy.special as sp
+from waveletFunctions import wavelet
 
 st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
 
-# ============================
-# 1. MATHEMATICAL FUNCTIONS ==
-# ============================
+# ===============================
+# == 1. MATHEMATICAL FUNCTIONS ==
+# ===============================
 
 def generate_p_model(n_points, p, seed):
     """Intermittency function (p-model)"""
@@ -62,11 +64,21 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
     comp_time = comp_time * (np.sqrt(variance) / np.std(comp_time))
     return comp_time - np.mean(comp_time)
 
-# ====================
-# 2. USER INTERFACE ==
-# ====================
+# =======================
+# == 2. USER INTERFACE ==
+# =======================
 
-st.sidebar.title("📊 MHD Parameters")
+# Navigation
+app_page = st.sidebar.radio("📌 Navigation", ["Simulator", "Help & Documentation"])
+st.sidebar.markdown("---")
+
+# Help Page
+if app_page == "Help & Documentation":
+    st.title("📖 Help & Documentation")
+    st.info("")
+    st.stop()
+
+st.sidebar.title("🌀 MHD Parameters")
 st.sidebar.markdown("---")
 
 # Main Switches (Flags)
@@ -82,123 +94,149 @@ st.sidebar.markdown("---")
 
 # Expander: Global and Simulation Parameters
 with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
-    n_points = st.selectbox("Time series # points", [2048, 4096, 8192, 16384], index=2)
+    n_points = st.selectbox("Time series # points", [2048, 4096, 8192, 16384, 32768], index=2)
     dt = st.number_input("Sampling time [s]", value=60.0)
-    p_param = st.slider("Intermittency level", 0.5, 0.9, 0.72, step=0.01)
+    p_param = st.slider("Intermittency level (p-model)", 0.5, 0.9, 0.72, step=0.01)
     t_break = st.number_input("Spectral break [s]", value=3600.0)
+
+# Expander: Spacecraft Orbital Parameters
+with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
+    r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01)
+    lambda_probe_deg = st.number_input("Probe longitude [deg]", value=0.0)
+    phi_probe_deg = st.number_input("Probe latitude [deg]", value=0.0)
 
 # Expander: Background Solar Wind
 with st.sidebar.expander("💨 Background solar wind", expanded=False):
     v_fast_target = st.slider("Fast wind bulk speed [km/s]", 500.0, 1000.0, 800.0, step=10.0)
     v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0)
-    n_fast_target = st.number_input("Fast wind plasma density [cm^-3]", value=3.0)
-    n_slow_target = st.number_input("Slow wind plasma density [cm^-3]", value=10.0)
+    n_fast_target = st.number_input("Fast wind plasma density [cm⁻³]", value=3.0)
+    n_slow_target = st.number_input("Slow wind plasma density [cm⁻³]", value=10.0)
     t_fast_target = st.number_input("Fast wind plasma temperature [K]", value=250000.0)
     t_slow_target = st.number_input("Slow wind plasma temperature [K]", value=50000.0)
     b0_mag = st.number_input("Mean magnetic field [nT]", value=7.5)
-    var_b_tot = st.number_input("Magnetic field total variance [nT^2]", value=9.0)
-    var_v_tot = st.number_input("Velocity field total variance [(km/s)^2]", value=600.0)
-    var_n_tot = st.number_input("Plasma density total variance [cm^-6]", value=1.0)
-    var_t_tot = st.number_input("Plasma temperature total variance [K^2]", value=4.0e8, format="%.1e")
+    var_b_tot = st.number_input("Total variance of magnetic field fluctuations [nT²]", value=9.0)
+    var_v_tot = st.number_input("Total variance of velocity field fluctuations [(km/s)²]", value=600.0)
+    var_n_tot = st.number_input("Variance of plasma density fluctuations [cm⁻⁶]", value=1.0)
+    var_t_tot = st.number_input("Variance of plasma temperature fluctuations [K²]", value=4.0e8, format="%.1e")
+
+    st.markdown("**Turbulence properties**")
+    r_fast = st.slider("Fast wind Alfvénicity", 0.0, 1.0, 0.9, step=0.05)
+    r_slow = st.slider("Slow wind Alfvénicity", 0.0, 1.0, 0.3, step=0.05)
+    mag_comp_fast = st.slider("Fast wind magnetic compressibility", 0.0, 1.0, 0.1, step=0.05)
+    mag_comp_slow = st.slider("Slow wind magnetic compressibility", 0.0, 1.0, 0.8, step=0.05)
 
 # Expander: CIR Shock Dynamics
-with st.sidebar.expander("⚡ CIR shock", expanded=False):
-    shock_width_pts = st.number_input("Transition width [# points]", value=120.0)
-    compression_ratio_shock = st.number_input("CIR compression ratio", value=2.5)
+with st.sidebar.expander("⚡ Corotating Interaction Region (CIR)", expanded=False):
+    shock_width_pts = st.number_input("Stream transition width [# points]", value=120.0)
+    compression_ratio_shock = st.number_input("CIR shock compression ratio", value=2.5)
 
 # Expander: CME Dynamics
 with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
-    fr_amp_max = st.number_input("CME maximum magnetic amplitude [nT]", value=5.0)
+    fr_amp_max = st.number_input("Maximum amplitude of the CME magnetic field [nT]", value=5.0)
     fr_dur_max_h = st.number_input("CME maximum duration [h]", value=15.0)
     fr_expansion_speed = st.number_input("CME radial expansion speed [km/s]", value=40.0)
-    fr_density_dip = st.slider("CME density dip (fraction)", 0.1, 1.0, 0.4)
-    fr_temp_dip = st.slider("CME temperature dip (fraction)", 0.05, 1.0, 0.1)
+    fr_density_dip = st.slider("CME density drop (fraction)", 0.1, 1.0, 0.4)
+    fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.05, 1.0, 0.1)
 
-    st.markdown("**Sheath Region**")
-    cme_sheath_n_scale = st.number_input("Scala Turbolenza Densità Sheath", value=2.0)
-    cme_sheath_t_scale = st.number_input("Riscaldamento Bulk Sheath", value=2.5)
-    cme_sheath_t_fluct_scale = st.number_input("Ampiezza Turbolenza Termica Sheath [K]", value=50000.0)
-    cme_sheath_v_par_scale = st.number_input("Scala Turbolenza V_par Sheath", value=40.0)
-    cme_sheath_v_perp_scale = st.number_input("Scala Turbolenza V_perp Sheath", value=20.0)
-    
-    st.markdown("**Geometria Impatto**")
-    lambda_cme_deg = st.number_input("Longitudine CME [deg]", value=5.0)
-    phi_cme_deg = st.number_input("Latitudine CME [deg]", value=3.0)
-    half_width_cme_deg = st.number_input("Apertura CME [deg]", value=30.0)
+    st.markdown("**Internal flux rope & shock parameters**")
+    theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=30.0)
+    phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=45.0)
+    asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=1.5)
+    cme_v_jump_scale = st.number_input("CME shock velocity jump scale [km/s]", value=80.0)
+    gap_shock_cme_hours = st.number_input("Time gap between shock and CME [h]", value=3.0)
+    shock_cme_width_pts = st.number_input("CME shock transition width [# points]", value=2.0)
+    cme_shock_efficiency = st.slider("CME shock driving efficiency", 0.0, 1.5, 0.6, step=0.1)
 
-# Espansore: Dinamica HCS
-with st.sidebar.expander("🌊 Heliospheric Current Sheet", expanded=False):
-    hcs_width_pts = st.number_input("Ampiezza Transizione HCS [punti]", value=30.0)
-    hps_density_peak = st.number_input("Picco Densità HPS [cm^-3]", value=15.0)
-    hps_temp_dip = st.slider("Dip Temp. HPS (frazione)", 0.1, 0.9, 0.5)
+    st.markdown("**CME sheath region**")
+    cme_sheath_n_scale = st.number_input("Sheath density fluctuation scale", value=2.0)
+    cme_sheath_t_scale = st.number_input("Sheath bulk heating factor", value=2.5)
+    cme_sheath_t_fluct_scale = st.number_input("Sheath thermal fluctuation amplitude [K]", value=50000.0)
+    cme_sheath_v_par_scale = st.number_input("Sheath parallel velocity turbulence [km/s]", value=40.0)
+    cme_sheath_v_perp_scale = st.number_input("Sheath transverse velocity turbulence [km/s]", value=20.0)
 
-# Dizionario Dinamico
+    st.markdown("**CME impact geometry**")
+    lambda_cme_deg = st.number_input("CME longitude (w/r the ecliptic plane) [deg]", value=5.0)
+    phi_cme_deg = st.number_input("CME latitude (w/r the Sun-Earth direction) [deg]", value=3.0)
+    half_width_cme_deg = st.number_input("CME width [deg]", value=30.0)
+
+# Expander: HCS Dynamics
+with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=False):
+    hcs_width_pts = st.number_input("HCS transition width [# points]", value=30.0)
+    hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0)
+    hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5)
+
+# Dynamic Dictionary
 cfg = {
     'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break},
+    'probe': {'r_au': r_au, 'lambda_probe_deg': lambda_probe_deg, 'phi_probe_deg': phi_probe_deg,},
     'flags': {'include_shock': include_shock, 'wind_type': wind_type, 'flux_rope': flux_rope, 'include_hcs': include_hcs},
     'background': {
         'v_fast_target': v_fast_target, 'v_slow_target': v_slow_target, 'n_fast_target': n_fast_target, 'n_slow_target': n_slow_target,
-        'var_n_tot': var_n_tot, 'r_fast': 0.9, 'r_slow': 0.3, 't_fast_target': t_fast_target, 't_slow_target': t_slow_target,
-        'var_t_tot': var_t_tot, 'mag_comp_fast': 0.1, 'mag_comp_slow': 0.8, 'var_b_tot': var_b_tot, 'var_v_tot': var_v_tot,
-        'b0_mag': b0_mag, 'r_au': 0.84, 'omega_sun': 2.7e-6
+        'var_n_tot': var_n_tot, 'r_fast': r_fast, 'r_slow': r_slow, 't_fast_target': t_fast_target, 't_slow_target': t_slow_target,
+        'var_t_tot': var_t_tot, 'mag_comp_fast': mag_comp_fast, 'mag_comp_slow': mag_comp_slow, 'var_b_tot': var_b_tot, 'var_v_tot': var_v_tot,
+        'b0_mag': b0_mag, 'omega_sun': 2.7e-6
     },
     'cir_shock': {'shock_width_pts': shock_width_pts, 'compression_ratio_shock': compression_ratio_shock},
     'cme': {
-        'fr_amp_max': fr_amp_max, 'fr_dur_max_h': fr_dur_max_h, 'fr_expansion_speed': fr_expansion_speed, 'cme_v_jump_scale': 80.0,
-        'cme_sheath_v_perp_scale': cme_sheath_v_perp_scale, 'cme_sheath_v_par_scale': cme_sheath_v_par_scale, 'fr_density_dip': fr_density_dip, 
-        'cme_sheath_n_scale': cme_sheath_n_scale, 'fr_temp_dip': fr_temp_dip, 'cme_sheath_t_scale': cme_sheath_t_scale, 'cme_sheath_t_fluct_scale': cme_sheath_t_fluct_scale,
-        'lambda_probe_deg': 0.0, 'phi_probe_deg': 0.0, 'lambda_cme_deg': lambda_cme_deg, 'phi_cme_deg': phi_cme_deg,
-        'half_width_cme_deg': half_width_cme_deg, 'theta_fr_deg': 30.0, 'phi_fr_deg': 45.0, 'asymmetry_factor': 1.5,
-        'gap_shock_cme_hours': 3.0, 'shock_cme_width_pts': 2.0
+        'fr_amp_max': fr_amp_max, 'fr_dur_max_h': fr_dur_max_h, 'fr_expansion_speed': fr_expansion_speed, 'cme_v_jump_scale': cme_v_jump_scale,
+        'cme_sheath_v_perp_scale': cme_sheath_v_perp_scale, 'cme_sheath_v_par_scale': cme_sheath_v_par_scale,
+        'fr_density_dip': fr_density_dip, 'cme_sheath_n_scale': cme_sheath_n_scale, 'fr_temp_dip': fr_temp_dip,
+        'cme_sheath_t_scale': cme_sheath_t_scale, 'cme_sheath_t_fluct_scale': cme_sheath_t_fluct_scale,
+        'lambda_cme_deg': lambda_cme_deg, 'phi_cme_deg': phi_cme_deg,
+        'half_width_cme_deg': half_width_cme_deg, 'theta_fr_deg': theta_fr_deg, 'phi_fr_deg': phi_fr_deg, 'asymmetry_factor': asymmetry_factor,
+        'gap_shock_cme_hours': gap_shock_cme_hours, 'shock_cme_width_pts': shock_cme_width_pts,
+        'cme_shock_efficiency': cme_shock_efficiency
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip}
 }
 
-# ====================================================================
-# 3. IL MOTORE DI CALCOLO
-# ====================================================================
+# =============================
+# == 3. COMPUTATIONAL ENGINE ==
+# =============================
+
 def esegui_simulazione(cfg):
     sim = cfg['simulation']
     bg = cfg['background']
     flg = cfg['flags']
-    
+    prb = cfg['probe']
+
     n_points = sim['n_points']
     dt = sim['dt']
     p_param = sim['p_param']
     f_break = 1.0 / sim['t_break']
-    
+
     n_half = n_points // 2
     freqs = np.fft.fftfreq(n_points, d=dt)
     pos_freqs = np.abs(freqs)
     pos_freqs[0] = pos_freqs[1]
-    
+
     t_array = np.arange(n_points)
     time_hours = t_array * dt / 3600.0
 
     master_seed = int(time.time())
 
-    # Macrodinamica e Splicing Vento Lento/Veloce
+    # Large-scale Dynamics and Slow/Fast Wind Splicing
     v_fast = np.zeros(n_points)
     shock_idx = -1
-    
+
     if flg['include_shock'].lower() == 'y':
         rng_shock = np.random.RandomState(master_seed + 1)
         margin_shock = int(n_points * 0.1)
         shock_idx = margin_shock + int(rng_shock.rand() * (n_points - 2 * margin_shock))
-        
+
         v_fast = 0.5 * (1.0 + np.tanh((t_array - shock_idx) / cfg['cir_shock']['shock_width_pts']))
     else:
-        v_fast[:] = 1.0 if flg['wind_type'].lower() == 'f' else 0.0
-        
+        v_fast[:] = 1.0 if flg['wind_type'].lower() == 'fast' else 0.0
+
     v_slow = 1.0 - v_fast
-    
+
     v_sw_profile = bg['v_slow_target'] * v_slow + bg['v_fast_target'] * v_fast
     r_profile = bg['r_slow'] * v_slow + bg['r_fast'] * v_fast
     mag_comp_profile = bg['mag_comp_slow'] * v_slow + bg['mag_comp_fast'] * v_fast
     n_profile = bg['n_slow_target'] * v_slow + bg['n_fast_target'] * v_fast
     t_profile = bg['t_slow_target'] * v_slow + bg['t_fast_target'] * v_fast
-    
-    # Turbolenza Veloce
+
+    # Fast Solar Wind Turbulence
     var_b_par_f = bg['mag_comp_fast'] * bg['var_b_tot']
     var_b_perp_f = (1.0 - bg['mag_comp_fast']) * bg['var_b_tot'] / 2.0
     db_par_f = shape_component(n_points, dt, f_break, p_param, var_b_par_f, master_seed + 3, pos_freqs, 1)
@@ -207,8 +245,8 @@ def esegui_simulazione(cfg):
     dn_par_f = shape_component(n_points, dt, f_break, p_param, var_b_par_f, master_seed + 6, pos_freqs, 1)
     dn_perp1_f = shape_component(n_points, dt, f_break, p_param, var_b_perp_f, master_seed + 7, pos_freqs, 1)
     dn_perp2_f = shape_component(n_points, dt, f_break, p_param, var_b_perp_f, master_seed + 8, pos_freqs, 1)
-    
-    # Turbolenza Lenta
+
+    # Slow Solar Wind Turbulence
     var_b_par_s = bg['mag_comp_slow'] * bg['var_b_tot']
     var_b_perp_s = (1.0 - bg['mag_comp_slow']) * bg['var_b_tot'] / 2.0
     db_par_s = shape_component(n_points, dt, f_break, p_param, var_b_par_s, master_seed + 9, pos_freqs, 0)
@@ -217,53 +255,53 @@ def esegui_simulazione(cfg):
     dn_par_s = shape_component(n_points, dt, f_break, p_param, var_b_par_s, master_seed + 12, pos_freqs, 0)
     dn_perp1_s = shape_component(n_points, dt, f_break, p_param, var_b_perp_s, master_seed + 13, pos_freqs, 0)
     dn_perp2_s = shape_component(n_points, dt, f_break, p_param, var_b_perp_s, master_seed + 14, pos_freqs, 0)
-    
+
     db_par = db_par_f * np.sqrt(v_fast) + db_par_s * np.sqrt(v_slow)
     db_perp1 = db_perp1_f * np.sqrt(v_fast) + db_perp1_s * np.sqrt(v_slow)
     db_perp2 = db_perp2_f * np.sqrt(v_fast) + db_perp2_s * np.sqrt(v_slow)
-    
+
     dn_par = dn_par_f * np.sqrt(v_fast) + dn_par_s * np.sqrt(v_slow)
     dn_perp1 = dn_perp1_f * np.sqrt(v_fast) + dn_perp1_s * np.sqrt(v_slow)
     dn_perp2 = dn_perp2_f * np.sqrt(v_fast) + dn_perp2_s * np.sqrt(v_slow)
-    
+
     d_rho_f = shape_component(n_points, dt, f_break, p_param, bg['var_n_tot'], master_seed + 15, pos_freqs, 1)
     d_rho_s = shape_component(n_points, dt, f_break, p_param, bg['var_n_tot'], master_seed + 16, pos_freqs, 0)
     d_rho_fluct = d_rho_f * np.sqrt(v_fast) + d_rho_s * np.sqrt(v_slow)
-    
+
     d_t_f = shape_component(n_points, dt, f_break, p_param, bg['var_t_tot'], master_seed + 17, pos_freqs, 1)
     d_t_s = shape_component(n_points, dt, f_break, p_param, bg['var_t_tot'], master_seed + 18, pos_freqs, 0)
     d_t_fluct = d_t_f * np.sqrt(v_fast) + d_t_s * np.sqrt(v_slow)
-    
+
     scale_v = np.sqrt(bg['var_v_tot'] / bg['var_b_tot'])
     dv_par = scale_v * (r_profile * db_par + np.sqrt(1.0 - r_profile**2) * dn_par)
     dv_perp1 = scale_v * (r_profile * db_perp1 + np.sqrt(1.0 - r_profile**2) * dn_perp1)
     dv_perp2 = scale_v * (r_profile * db_perp2 + np.sqrt(1.0 - r_profile**2) * dn_perp2)
-    
-    r_km = bg['r_au'] * 1.496e8
+
+    r_km = prb['r_au'] * 1.496e8
     psi = np.arctan((bg['omega_sun'] * r_km) / v_sw_profile)
-    
+
     b0_x = bg['b0_mag'] * np.cos(psi)
     b0_y = bg['b0_mag'] * np.sin(psi)
     b0_z = np.zeros(n_points)
-    
+
     u_par_x, u_par_y = np.cos(psi), np.sin(psi)
     u_p1_x, u_p1_y = -np.sin(psi), np.cos(psi)
-    
+
     bx_tmp = b0_x + db_perp1 * u_p1_x
     by_tmp = b0_y + db_perp1 * u_p1_y
     bz_tmp = b0_z + db_perp2 * 1.0
-    
+
     b_tmp_mag = np.sqrt(bx_tmp**2 + by_tmp**2 + bz_tmp**2)
     b_target = bg['b0_mag'] + db_par
-    
+
     bx = bx_tmp * (b_target / b_tmp_mag)
     by = by_tmp * (b_target / b_tmp_mag)
     bz = bz_tmp * (b_target / b_tmp_mag)
-    
+
     vx = v_sw_profile + dv_par * u_par_x + dv_perp1 * u_p1_x
     vy = dv_par * u_par_y + dv_perp1 * u_p1_y
     vz = dv_perp2
-    
+
     if flg['include_shock'].lower() == 'y':
         cr_shock = cfg['cir_shock']['compression_ratio_shock']
         shock_profile = 1.0 * v_slow + cr_shock * v_fast
@@ -276,17 +314,17 @@ def esegui_simulazione(cfg):
         cme_cfg = cfg['cme']
         fr_center_h = (n_points * dt / 3600.0) / 2.0
         r_cme = cme_cfg['fr_dur_max_h'] / 2.0
-        
-        lambda_probe = np.radians(cme_cfg['lambda_probe_deg'])
-        phi_probe = np.radians(cme_cfg['phi_probe_deg'])
+
+        lambda_probe = np.radians(prb['lambda_probe_deg'])
+        phi_probe = np.radians(prb['phi_probe_deg'])
         lambda_cme = np.radians(cme_cfg['lambda_cme_deg'])
         phi_cme = np.radians(cme_cfg['phi_cme_deg'])
-        
+
         cos_delta = np.sin(phi_probe)*np.sin(phi_cme) + np.cos(phi_probe)*np.cos(phi_cme)*np.cos(lambda_probe - lambda_cme)
         delta_angle = np.arccos(cos_delta)
         half_width_cme = np.radians(cme_cfg['half_width_cme_deg'])
         impact_dist = (delta_angle / half_width_cme) * r_cme
-        
+
         if impact_dist < r_cme:
             rope_half = np.sqrt(r_cme**2 - impact_dist**2)
             fr_dur_h = rope_half * 2.0
@@ -294,81 +332,82 @@ def esegui_simulazione(cfg):
         else:
             fr_dur_h = 0.0
             fr_amp = 0.0
-            
+
         theta_fr = np.radians(cme_cfg['theta_fr_deg'])
         phi_fr = np.radians(cme_cfg['phi_fr_deg'])
-        
+
         t_center_sec = fr_center_h * 3600.0
         tau_fr = (t_array*dt - t_center_sec) / (fr_dur_h * 3600.0 / 2.0 + 1e-10)
-        
+
         idx_fr = np.where(np.abs(tau_fr) <= 1.0)[0]
         b_fr_x, b_fr_y, b_fr_z = np.zeros(n_points), np.zeros(n_points), np.zeros(n_points)
-        
+
         if len(idx_fr) > 0:
             decay_profile = np.exp(-cme_cfg['asymmetry_factor'] * (tau_fr[idx_fr] + 1.0) / 2.0)
-            b_axial = fr_amp * np.cos(tau_fr[idx_fr] * np.pi / 2.0) * decay_profile
-            b_poloidal = fr_amp * np.sin(tau_fr[idx_fr] * np.pi / 2.0) * decay_profile
-            
+            alpha_r = 2.4048 * np.abs(tau_fr[idx_fr])
+            b_axial = fr_amp * sp.j0(alpha_r) * decay_profile
+            b_poloidal = fr_amp * sp.j1(alpha_r) * np.sign(tau_fr[idx_fr]) * decay_profile
+
             n_x, n_y, n_z = np.cos(theta_fr), np.sin(theta_fr), 0.0
             p1_x, p1_y, p1_z = -np.sin(theta_fr), np.cos(theta_fr), 0.0
             p2_x, p2_y, p2_z = 0.0, 0.0, 1.0
-            
+
             pol_p1 = b_poloidal * np.cos(phi_fr)
             pol_p2 = b_poloidal * np.sin(phi_fr)
-            
+
             b_fr_x[idx_fr] = b_axial*n_x + pol_p1*p1_x + pol_p2*p2_x
             b_fr_y[idx_fr] = b_axial*n_y + pol_p1*p1_y + pol_p2*p2_y
             b_fr_z[idx_fr] = b_axial*n_z + pol_p1*p1_z + pol_p2*p2_z
-            
+
             vx[idx_fr] -= cme_cfg['fr_expansion_speed'] * tau_fr[idx_fr]
-            
+
             if impact_dist > 0.0:
                 impact_azimuth = np.arctan2(phi_probe - phi_cme, lambda_probe - lambda_cme)
                 v_transverse = cme_cfg['fr_expansion_speed'] * (impact_dist / r_cme)
                 vy[idx_fr] += v_transverse * np.cos(impact_azimuth)
                 vz[idx_fr] += v_transverse * np.sin(impact_azimuth)
-                
+
             n_profile[idx_fr] *= cme_cfg['fr_density_dip']
             t_profile[idx_fr] *= cme_cfg['fr_temp_dip']
-            
+
         bx += b_fr_x
         by += b_fr_y
         bz += b_fr_z
-        
+
         cme_start_sec = t_center_sec - (fr_dur_h * 3600.0 / 2.0)
         shock_cme_time_sec = cme_start_sec - (cme_cfg['gap_shock_cme_hours'] * 3600.0)
         shock_cme_idx = int(shock_cme_time_sec / dt)
-        
+
         cme_strength = cme_cfg['fr_amp_max'] / bg['b0_mag']
-        cr_shock_cme = np.clip(1.2 + (cme_strength * 0.6), a_min=None, a_max=3.5)
-        
+        cr_shock_cme = np.clip(1.2 + (cme_strength * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
+
         shock_cme_profile = 1.0 + (cr_shock_cme - 1.0) * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx) / cme_cfg['shock_cme_width_pts'])))
         by *= shock_cme_profile
         bz *= shock_cme_profile
-        
+
         v_jump = (cr_shock_cme - 1.0) * cme_cfg['cme_v_jump_scale']
         vx += v_jump * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx) / cme_cfg['shock_cme_width_pts'])))
-        
+
         cme_start_idx = int(cme_start_sec / dt)
-        
+
         if shock_cme_idx > 0 and cme_start_idx > shock_cme_idx:
             sheath_len = cme_start_idx - shock_cme_idx
             sheath_idx = shock_cme_idx + np.arange(sheath_len)
-            
+
             sheath_turbulence = 1.0 + (cr_shock_cme - 1.0) * 0.4
             noise_amp = (cr_shock_cme - 1.0) * 0.3
-            
+
             bx[sheath_idx] *= (1.0 + np.random.RandomState(master_seed + 19).randn(sheath_len) * (noise_amp / 2.0))
             by[sheath_idx] *= sheath_turbulence * (1.0 + np.random.RandomState(master_seed + 20).randn(sheath_len) * noise_amp)
             bz[sheath_idx] *= sheath_turbulence * (1.0 + np.random.RandomState(master_seed + 21).randn(sheath_len) * noise_amp)
-            
+
             vx[sheath_idx] += np.random.RandomState(master_seed + 22).randn(sheath_len) * noise_amp * cme_cfg['cme_sheath_v_par_scale']
             vy[sheath_idx] += np.random.RandomState(master_seed + 23).randn(sheath_len) * noise_amp * cme_cfg['cme_sheath_v_perp_scale']
             vz[sheath_idx] += np.random.RandomState(master_seed + 24).randn(sheath_len) * noise_amp * cme_cfg['cme_sheath_v_perp_scale']
-            
+
             n_profile[sheath_idx] *= shock_cme_profile[sheath_idx]
             d_rho_fluct[sheath_idx] += np.random.RandomState(master_seed + 25).randn(sheath_len) * noise_amp * cme_cfg['cme_sheath_n_scale']
-            
+
             t_profile[sheath_idx] *= shock_cme_profile[sheath_idx] * cme_cfg['cme_sheath_t_scale']
             d_t_fluct[sheath_idx] += np.random.RandomState(master_seed + 26).randn(sheath_len) * noise_amp * float(cme_cfg['cme_sheath_t_fluct_scale'])
 
@@ -377,22 +416,22 @@ def esegui_simulazione(cfg):
         rng_hcs = np.random.RandomState(master_seed + 2)
         margin_hcs = int(n_points * 0.1)
         hcs_idx = margin_hcs + int(rng_hcs.rand() * (n_points - 2 * margin_hcs))
-        
+
         hcs_profile = -1.0 * np.tanh((t_array - hcs_idx) / hcs_cfg['hcs_width_pts'])
         bx *= hcs_profile
         by *= hcs_profile
-        
+
         hps_exp = np.exp(-((t_array - hcs_idx) / (hcs_cfg['hcs_width_pts'] * 1.5))**2)
         n_profile += hcs_cfg['hps_density_peak'] * hps_exp
         t_profile -= (t_profile * (1.0 - hcs_cfg['hps_temp_dip'])) * hps_exp
 
-    n_density = n_profile + d_rho_fluct
-    t_temperature = t_profile + d_t_fluct
+    n_density = np.clip(n_profile + d_rho_fluct, a_min=0.1, a_max=None)
+    t_temperature = np.clip(t_profile + d_t_fluct, a_min=1000.0, a_max=None)
     b = np.sqrt(bx**2 + by**2 + bz**2)
     v = np.sqrt(vx**2 + vy**2 + vz**2)
 
     norm_fft = lambda x: np.fft.fft(x - np.mean(x)) / n_points
-    
+
     fft_b_mag = norm_fft(b)
     fft_bx = norm_fft(bx)
     fft_by = norm_fft(by)
@@ -402,34 +441,34 @@ def esegui_simulazione(cfg):
     fft_vz = norm_fft(vz)
     fft_rho = norm_fft(n_density)
     fft_t = norm_fft(t_temperature)
-    
+
     psd_com_b = (np.abs(fft_b_mag[1:n_half])**2) * 2.0 * dt * n_points
     psd_dir_b = (np.abs(fft_bx[1:n_half])**2 + np.abs(fft_by[1:n_half])**2 + np.abs(fft_bz[1:n_half])**2) * 2.0 * dt * n_points
     psd_dir_v = (np.abs(fft_vx[1:n_half])**2 + np.abs(fft_vy[1:n_half])**2 + np.abs(fft_vz[1:n_half])**2) * 2.0 * dt * n_points
     psd_rho = (np.abs(fft_rho[1:n_half])**2) * 2.0 * dt * n_points
     psd_t = (np.abs(fft_t[1:n_half])**2) * 2.0 * dt * n_points
-    
+
     magnetic_compressibility = psd_com_b / psd_dir_b
     plot_freqs = pos_freqs[1:n_half]
-    
+
     idx_break = np.where(plot_freqs >= f_break)[0][0] if len(np.where(plot_freqs >= f_break)[0]) > 0 else 10
     window_end = min(idx_break + 10, n_half - 3)
-    
+
     y_ref_53 = plot_freqs**(-5.0/3.0)
     y_ref_1 = plot_freqs**(-1.0)
-    
+
     scale_b = np.mean(psd_dir_b[idx_break:window_end]) / np.mean(y_ref_53[idx_break:window_end])
     y_ref_b_53 = y_ref_53 * scale_b
     y_ref_b_1 = y_ref_1 * scale_b * (f_break**(-2.0/3.0))
-    
+
     scale_v = np.mean(psd_dir_v[idx_break:window_end]) / np.mean(y_ref_53[idx_break:window_end])
     y_ref_v_53 = y_ref_53 * scale_v
     y_ref_v_1 = y_ref_1 * scale_v * (f_break**(-2.0/3.0))
-    
+
     scale_rho = np.mean(psd_rho[idx_break:window_end]) / np.mean(y_ref_53[idx_break:window_end])
     y_ref_rho_53 = y_ref_53 * scale_rho
     y_ref_rho_1 = y_ref_1 * scale_rho * (f_break**(-2.0/3.0))
-    
+
     scale_t = np.mean(psd_t[idx_break:window_end]) / np.mean(y_ref_53[idx_break:window_end])
     y_ref_t_53 = y_ref_53 * scale_t
     y_ref_t_1 = y_ref_1 * scale_t * (f_break**(-2.0/3.0))
@@ -437,109 +476,251 @@ def esegui_simulazione(cfg):
     n_tau = 12
     tau = 2**np.arange(n_tau)
     flatness_b, flatness_v, flatness_rho, flatness_t = np.zeros(n_tau), np.zeros(n_tau), np.zeros(n_tau), np.zeros(n_tau)
-    
+
     for k in range(n_tau):
         tk = int(tau[k])
         db = b[tk:] - b[:-tk]
         dv = v[tk:] - v[:-tk]
         drho = n_density[tk:] - n_density[:-tk]
         dtemp = t_temperature[tk:] - t_temperature[:-tk]
-        
+
         flatness_b[k] = np.mean(np.abs(db)**4) / (np.mean(np.abs(db)**2)**2)
         flatness_v[k] = np.mean(np.abs(dv)**4) / (np.mean(np.abs(dv)**2)**2)
         flatness_rho[k] = np.mean(np.abs(drho)**4) / (np.mean(np.abs(drho)**2)**2)
         flatness_t[k] = np.mean(np.abs(dtemp)**4) / (np.mean(np.abs(dtemp)**2)**2)
-        
+
     tau_minutes = tau * (dt / 60.0)
 
-    # Definizioni per i plot
+    # Plot definition
     def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False):
         ax.plot(x, y, color='black', linewidth=1)
         ax.set_title(title)
         ax.set_ylabel(ylabel)
-        ax.set_xlabel('Time [h]')
+        ax.set_xlabel(r'$Time\,\,[h]$')
         ax.set_xlim(0, max(x))
         if show_zero: ax.axhline(0, color='r', linestyle='--')
         if is_log: ax.set_yscale('log')
-            
+
     def plot_psd(ax, f, psd, ref53, ref1, title, ylabel):
         ax.loglog(f, psd, color='black', linewidth=1.5)
         ax.loglog(f, ref53, 'g--', linewidth=1.5)
-        if flg['wind_type'] == 'f' or flg['include_shock'] == 'y':
+        idx_53 = int(len(f) * 0.8)
+        ax.text(f[idx_53], ref53[idx_53] * 2.5, r'$f^{-5/3}$', color='green', fontsize=12, fontweight='bold')
+        if flg['wind_type'].lower() == 'fast' or flg['include_shock'].lower() == 'y':
             ax.loglog(f, ref1, 'r--', linewidth=1.5)
-            ax.axvline(f_break, color='b', linestyle='-')
+            ax.axvline(f_break, color='b', linestyle=':')
+            idx_break = np.where(f >= f_break)[0]
+            idx_1 = int(idx_break[0] * 0.5) if len(idx_break) > 0 else int(len(f) * 0.1)
+            ax.text(f[idx_1], ref1[idx_1] * 2.5, r'$f^{-1}$', color='red', fontsize=12, fontweight='bold')
+            ax.text(f_break * 1.15, 0.9, r'$f_{break}$', color='blue', fontsize=12, fontweight='bold', transform=ax.get_xaxis_transform())
         ax.set_title(title)
         ax.set_ylabel(ylabel)
-        ax.set_xlabel('Frequency [Hz]')
-        
+        ax.set_xlabel(r'$Frequency\,\,[Hz]$')
+
     def plot_flatness(ax, t, flat, title):
         ax.semilogx(t, flat, 'ko', markersize=4)
         ax.axhline(3.0, color='b', linestyle='--')
-        ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (= 3)', color='b')
+        ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
         ax.set_title(title)
-        ax.set_ylabel('Flatness')
-        ax.set_xlabel('Time scale [min]')
+        ax.set_ylabel(r'$Flatness$')
+        ax.set_xlabel(r'$Time scale$ [min]')
 
     fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
-    fig0.suptitle('Turbulent magnetic field at 0.84 au')
-    plot_timeseries(axs0[0,0], time_hours, bx, 'Bx', 'B_x [nT]', True)
-    plot_timeseries(axs0[0,1], time_hours, by, 'By', 'B_y [nT]', True)
-    plot_timeseries(axs0[1,0], time_hours, bz, 'Bz', 'B_z [nT]', True)
-    plot_timeseries(axs0[1,1], time_hours, b, '|B|', 'B [nT]')
+    fig0.suptitle('Magnetic field at 0.84 au')
+    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', True)
+    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', True)
+    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', True)
+    plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$')
     plt.tight_layout()
 
     fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-    fig1.suptitle('PSD, magnetic compressibility and flatness of B')
-    plot_psd(axs1[0,0], plot_freqs, psd_dir_b, y_ref_b_53, y_ref_b_1, 'PSD B', r'PSD $[nT^2 Hz^{-1}]$')
+    fig1.suptitle('Power Spectral Density (PSD), magnetic compressibility and flatness of B')
+    plot_psd(axs1[0,0], plot_freqs, psd_dir_b, y_ref_b_53, y_ref_b_1, r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$')
     axs1[0,1].loglog(plot_freqs, magnetic_compressibility, 'k-')
     mean_comp = np.mean(mag_comp_profile)
     axs1[0,1].axhline(mean_comp, color='r', linestyle='--')
-    axs1[0,1].text(min(plot_freqs)*1.5, mean_comp*1.5, f'Mean comp = {mean_comp:.2f}', color='r')
-    axs1[0,1].set_title('Magnetic Compressibility')
-    plot_flatness(axs1[1,0], tau_minutes, flatness_b, 'Flatness of B')
+    axs1[0,1].text(min(plot_freqs)*1.5, mean_comp*1.5, f'Average={mean_comp:.2f}', color='r')
+    axs1[0,1].set_title(r'$Magnetic\,\,compressibility$')
+    plot_flatness(axs1[1,0], tau_minutes, flatness_b, r'$Flatness$')
     axs1[1,1].axis('off')
     plt.tight_layout()
 
     fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
     fig2.suptitle('Solar wind plasma velocity at 0.84 au')
-    plot_timeseries(axs2[0,0], time_hours, vx, 'Vx', 'V_x [km/s]')
-    plot_timeseries(axs2[0,1], time_hours, vy, 'Vy', 'V_y [km/s]', True)
-    plot_timeseries(axs2[1,0], time_hours, vz, 'Vz', 'V_z [km/s]', True)
-    plot_timeseries(axs2[1,1], time_hours, v, '|V|', 'V [km/s]')
+    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$')
+    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True)
+    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True)
+    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$')
     plt.tight_layout()
 
     fig3, axs3 = plt.subplots(2, 2, figsize=(10, 8))
-    fig3.suptitle('PSD and flatness of V')
-    plot_psd(axs3[0,0], plot_freqs, psd_dir_v, y_ref_v_53, y_ref_v_1, 'PSD V', r'PSD $[(km/s)^2 Hz^{-1}]$')
-    plot_flatness(axs3[1,0], tau_minutes, flatness_v, 'Flatness of V')
+    fig3.suptitle('Power Spectral Density (PSD) and flatness of V')
+    plot_psd(axs3[0,0], plot_freqs, psd_dir_v, y_ref_v_53, y_ref_v_1, r'$PSD$', r'$PSD\,\,[(km/s)^{2} Hz^{-1}]$')
+    plot_flatness(axs3[1,0], tau_minutes, flatness_v, r'$Flatness$')
     axs3[0,1].axis('off'); axs3[1,1].axis('off')
     plt.tight_layout()
 
     fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
-    fig4.suptitle('Turbulent solar wind plasma density at 0.84 au')
-    plot_timeseries(axs4[0,0], time_hours, n_density, 'Density', r'Density $[cm^{-3}]$')
-    plot_psd(axs4[0,1], plot_freqs, psd_rho, y_ref_rho_53, y_ref_rho_1, 'PSD Density', r'PSD $[cm^{-6} Hz^{-1}]$')
-    plot_flatness(axs4[1,0], tau_minutes, flatness_rho, 'Flatness of Density')
+    fig4.suptitle('Solar wind plasma density at 0.84 au')
+    plot_timeseries(axs4[0,0], time_hours, n_density, r'$Density$', r'$Density\,\,[cm^{-3}]$')
+    plot_psd(axs4[0,1], plot_freqs, psd_rho, y_ref_rho_53, y_ref_rho_1, r'$PSD$', r'$PSD\,\,[cm^{-6} Hz^{-1}]$')
+    plot_flatness(axs4[1,0], tau_minutes, flatness_rho, r'$Flatness$')
     axs4[1,1].axis('off')
     plt.tight_layout()
 
     fig5, axs5 = plt.subplots(2, 2, figsize=(10, 8))
-    fig5.suptitle('Turbulent solar wind plasma temperature at 0.84 au')
-    plot_timeseries(axs5[0,0], time_hours, t_temperature, 'Temperature', 'Temperature [K]', is_log=True)
-    plot_psd(axs5[0,1], plot_freqs, psd_t, y_ref_t_53, y_ref_t_1, 'PSD Temperature', r'PSD $[K^2 Hz^{-1}]$')
-    plot_flatness(axs5[1,0], tau_minutes, flatness_t, 'Flatness of Temperature')
+    fig5.suptitle('Solar wind plasma temperature at 0.84 au')
+    plot_timeseries(axs5[0,0], time_hours, t_temperature, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True)
+    plot_psd(axs5[0,1], plot_freqs, psd_t, y_ref_t_53, y_ref_t_1, r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$')
+    plot_flatness(axs5[1,0], tau_minutes, flatness_t, r'$Flatness$')
     axs5[1,1].axis('off')
     plt.tight_layout()
-    
-    # ================================================================
-    # CALCOLO DIAGNOSTICHE FISICHE REAL-TIME (Dizionario Metrics)
-    # ================================================================
-    # Calcolo del Plasma Beta locale punto per punto (conversione SI)
+
+    fig6, ax6 = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
+
+    r_probe = prb['r_au']
+    lambda_probe = np.radians(prb['lambda_probe_deg']) if 'cme_cfg' in locals() else 0.0
+    theta_orbit = np.linspace(0, 2*np.pi, 200)
+
+    ax6.set_theta_zero_location('E')
+    ax6.set_theta_direction(1)
+    ax6.plot(0, 0, 'yo', markersize=10, markeredgecolor='orange', markeredgewidth=2, label='Sun')
+    ax6.plot(theta_orbit, np.ones_like(theta_orbit)*r_probe, 'k--', alpha=0.3)
+    ax6.plot(lambda_probe, r_probe, 'bo', markersize=10, label=f'SHIELD ({r_probe} au)')
+
+    if flg['flux_rope'].lower() == 'y':
+        cme_cfg = cfg['cme']
+        lambda_cme = np.radians(cme_cfg['lambda_cme_deg'])
+        half_width = np.radians(cme_cfg['half_width_cme_deg'])
+
+        r_cme_front = r_probe * 1.10
+        r_shock_front = r_probe * 1.25
+
+        theta_cme = np.linspace(lambda_cme - half_width, lambda_cme + half_width, 100)
+        ax6.fill_between(theta_cme, 0, np.ones_like(theta_cme) * r_cme_front, color='red', alpha=0.25, label='CME')
+
+        ax6.plot([lambda_cme, lambda_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME Axis')
+
+        theta_shock = np.linspace(lambda_cme - half_width, lambda_cme + half_width, 100)
+        ax6.plot(theta_shock, np.ones_like(theta_shock) * r_shock_front, 'r--', linewidth=2, label='Shock front')
+
+    ax6.set_ylim(0, r_probe * 1.4)
+    ax6.set_yticks([0.5, 1.0])
+    ax6.set_yticklabels(['0.5 au', '1.0 au'])
+    ax6.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False)
+    fig6.subplots_adjust(bottom=0.25)
+    fig6.suptitle('2D diagram of the CME impact on the ecliptic plane')
+    plt.tight_layout()
+
+    # Magnetic Helicity
+    small_scale_h = 2.0
+    large_scale_h = 64.0
+    dj = 0.125
+    pad = 1
+    mother = 'PAUL'
+    sec_per_hour = 3600.0
+
+    s0 = small_scale_h * sec_per_hour
+    s1 = large_scale_h * sec_per_hour
+    J = int(np.log2(s1 / s0) / dj)
+
+    wave_by, period, scale, coi = wavelet(by, dt, pad, dj, s0, J, mother)
+    wave_bz, period, scale, coi = wavelet(bz, dt, pad, dj, s0, J, mother)
+
+    wave_by *= np.sqrt(2.0 * dt)
+    wave_bz *= np.sqrt(2.0 * dt)
+
+    hm = 2.0 * np.imag(wave_bz * np.conj(wave_by))
+
+    scale_mat = np.tile(scale, (n_points, 1)).T
+    v_sw_avg = np.mean(v) * 1e3
+    hm = hm * scale_mat * v_sw_avg / (2.0 * np.pi)
+
+    gws_hm = np.sum(np.abs(hm), axis=1) / n_points
+    hm = hm / gws_hm[:, None]
+
+    scale_h = scale / sec_per_hour
+
+    where_scale = np.where((scale_h >= small_scale_h) & (scale_h <= large_scale_h))[0]
+    scale_avg_hm = np.zeros(n_points)
+
+    for i in range(n_points):
+        dummy = hm[where_scale, i]
+        scale_avg_hm[i] = np.trapezoid(dummy, scale_h[where_scale]) / (large_scale_h - small_scale_h)
+
+    log_scales_h = np.log2(scale_h)
+
+    levels = 50
+    max_hm = np.nanmax(np.abs(hm))
+    contour_levels = np.linspace(-max_hm, max_hm, levels)
+
+    fig7, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(10, 8), gridspec_kw={'height_ratios': [2, 1]})
+    cf = ax_top.contourf(time_hours, log_scales_h, hm, levels=contour_levels, cmap='RdBu_r', vmin=-max_hm, vmax=max_hm)
+    ax_top.set_ylim(np.log2(large_scale_h), np.log2(small_scale_h))
+
+    y_ticks_val = [2, 4, 8, 16, 32, 64]
+    ax_top.set_yticks(np.log2(y_ticks_val))
+    ax_top.set_yticklabels(y_ticks_val)
+
+    ax_top.set_ylabel(r'$Scale\,\,[h]$')
+    ax_top.set_title(r'$Magnetic\,\,helicity\,\,spectrogram$')
+    ax_top.set_xlim(min(time_hours), max(time_hours))
+
+    cbar = fig7.colorbar(cf, ax=ax_top, location='top', pad=0.08)
+    cbar.set_label(r'$H_{m}\,\,[nT^{2}\,\,s\,\,Hz^{-8/3}]$')
+
+    if flg['flux_rope'].lower() == 'y':
+        fr_center_h = (n_points * dt / 3600.0) / 2.0
+        r_cme = cfg['cme']['fr_dur_max_h'] / 2.0
+        lambda_probe = np.radians(cfg['probe']['lambda_probe_deg'])
+        phi_probe = np.radians(cfg['probe']['phi_probe_deg'])
+        lambda_cme = np.radians(cfg['cme']['lambda_cme_deg'])
+        phi_cme = np.radians(cfg['cme']['phi_cme_deg'])
+        cos_delta = np.sin(phi_probe)*np.sin(phi_cme) + np.cos(phi_probe)*np.cos(phi_cme)*np.cos(lambda_probe - lambda_cme)
+        impact_dist = (np.arccos(cos_delta) / np.radians(cfg['cme']['half_width_cme_deg'])) * r_cme
+
+        if impact_dist < r_cme:
+            rope_half = np.sqrt(r_cme**2 - impact_dist**2)
+            t_start = fr_center_h - rope_half
+            t_end = fr_center_h + rope_half
+
+            ax_top.axvline(t_start, color='k', linestyle='--', linewidth=2)
+            ax_top.axvline(t_end, color='k', linestyle='--', linewidth=2)
+            ax_bot.axvline(t_start, color='k', linestyle='--', linewidth=2)
+            ax_bot.axvline(t_end, color='k', linestyle='--', linewidth=2)
+
+    ax_bot.plot(time_hours, scale_avg_hm, 'k-')
+    ax_bot.axhline(0, color='r', linestyle='--')
+    ax_bot.set_xlim(min(time_hours), max(time_hours))
+    ax_bot.set_xlabel(r'$Time\,\,[h]$')
+    ax_bot.set_ylabel(f'Scale-avg $H_m$\n{int(small_scale_h)}-{int(large_scale_h)} h')
+
+    plt.tight_layout()
+
+    # ===================================================
+    # == 4. REAL-TIME PHYSICAL DIAGNOSTIC CALCULATIONS ==
+    # ===================================================
+
+    # Plasma beta
     beta_profile = 3.4689e-5 * (n_density * t_temperature) / (b**2 + 1e-5)
-    
-    # Alfvénicità Misurata come coefficiente di correlazione lineare (Pearson) tra db_perp1 e dv_perp1
-    r_measured = np.corrcoef(db_perp1, dv_perp1)[0, 1]
-    
+
+    # Alfvénicity
+    width_hr = 1.0
+    width = int(width_hr * 3600.0 / dt) + 1
+    vaz = 21.81 * bz / np.sqrt(n_density)
+
+    r_series = np.zeros(n_points - width + 1)
+
+    for i in range(n_points - width + 1):
+        window_x = vz[i : i + width]
+        window_y = vaz[i : i + width]
+
+        with np.errstate(invalid='ignore'):
+            corr = np.corrcoef(window_x, window_y)[0, 1]
+            r_series[i] = corr if not np.isnan(corr) else 0.0
+
+    r_measured = np.mean(r_series)
+
     metrics_dict = {
         'mean_beta': float(np.mean(beta_profile)),
         'median_beta': float(np.median(beta_profile)),
@@ -551,64 +732,88 @@ def esegui_simulazione(cfg):
         'mean_t': float(np.mean(t_temperature)),
         'mean_comp': float(np.mean(magnetic_compressibility))
     }
-    
-    output_data = np.column_stack((time_hours, bx))
-    
-    return fig0, fig1, fig2, fig3, fig4, fig5, output_data, master_seed, metrics_dict
 
-# ====================================================================
-# 4. IL FRONTEND WEB
-# ====================================================================
+    # Data extraction for download
+    output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature))
+
+    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, output_data, master_seed, metrics_dict
+
+# ======================
+# == 5. WEB FRONT-END ==
+# ======================
+
 st.title("🛰 SHIELD E2E Mission Performance Model")
-st.write("Usa la barra laterale per configurare i transienti e le proprietà del plasma.")
+st.markdown("""
+This *End-to-End* simulator generates high-resolution synthetic time series of the solar wind and main heliospheric transients, such as Coronal Mass Ejections (CMEs), Corotating Interaction Regions (CIRs), Heliospheric Current Sheet (HCS) crossings. It is designed to test the SHIELD data acquisition chain, validate instrument requirements, and provide a testing environment for predictive *Space Weather* algorithms.
+""")
+st.markdown("---")
+st.write("Use the sidebar to configure the transients and solar wind plasma properties")
 
-if st.button("Lancia Simulazione Monte Carlo", type="primary"):
-    with st.spinner('Risoluzione cascata turbolenta e transienti in corso...'):
-        f0, f1, f2, f3, f4, f5, out_data, used_seed, metrics = esegui_simulazione(cfg)
-        
-        st.success(f"Simulazione completata con successo! (Master Seed: {used_seed})")
-        
-        # ------------------------------------------------------------
-        # PANNELLO METRICHE FISICHE (A COLPO D'OCCHIO)
-        # ------------------------------------------------------------
-        st.markdown("### 📊 Analisi Fisica Real-Time della Run")
-        
+if st.button("Run simulation", type="primary"):
+    with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
+        f0, f1, f2, f3, f4, f5, f6, f7, out_data, used_seed, metrics = esegui_simulazione(cfg)
+
+        st.success('Simulation successfully completed!')
+
+        # Physical metrics panel (quick-look)
+        st.markdown("### 📊 Quick-look Physical Parameters of the Run")
+
         col1, col2, col3, col4 = st.columns(4)
         with col1:
-            st.metric(label="Plasma Beta Medio (β)", value=f"{metrics['mean_beta']:.3f}")
-            st.metric(label="Campo ⟨|B|⟩ Medio", value=f"{metrics['mean_b']:.2f} nT")
+            st.metric(label="Mean plasma beta ⟨β⟩", value=f"{metrics['mean_beta']:.3f}")
+            st.metric(label="Mean magnetic field intensity ⟨|B|⟩", value=f"{metrics['mean_b']:.2f} nT")
         with col2:
-            st.metric(label="Alfvénicità Reale (r_perp)", value=f"{metrics['r_measured']:.3f}")
-            st.metric(label="Picco Max Campo B", value=f"{metrics['max_b']:.2f} nT")
+            st.metric(label="Mean Alfvénicity", value=f"{metrics['r_measured']:.3f}")
+            st.metric(label="Magnetic field intensity peak", value=f"{metrics['max_b']:.2f} nT")
         with col3:
-            st.metric(label="Velocità Media ⟨|V|⟩", value=f"{metrics['mean_v']:.1f} km/s")
-            st.metric(label="Densità Media ⟨n⟩", value=f"{metrics['mean_n']:.2f} cm⁻³")
+            st.metric(label="Mean solar wind bulk speed ⟨|V|⟩", value=f"{metrics['mean_v']:.1f} km/s")
+            st.metric(label="Mean solar wind plasma density ⟨n⟩", value=f"{metrics['mean_n']:.2f} cm⁻³")
         with col4:
-            st.metric(label="Comprimibilità Spettrale", value=f"{metrics['mean_comp']:.3f}")
-            st.metric(label="Temperatura Media ⟨T⟩", value=f"{metrics['mean_t']:.1e} K")
-            
-        st.markdown("---")
-        
-        # Sostituisce i vecchi "Window" di IDL con le colonne e le tab di Streamlit
-        tab_B, tab_V, tab_Density, tab_Temp = st.tabs(["Campo Magnetico", "Velocità", "Densità", "Temperatura"])
-        
-        with tab_B:
-            st.pyplot(f0)
-            st.pyplot(f1)
-        with tab_V:
-            st.pyplot(f2)
-            st.pyplot(f3)
-        with tab_Density:
-            st.pyplot(f4)
-        with tab_Temp:
-            st.pyplot(f5)
+            st.metric(label="Average magnetic compressibility", value=f"{metrics['mean_comp']:.3f}")
 
-        # Creazione del bottone per il download del TXT in memoria
+            t_parts = f"{metrics['mean_t']:.1e}".split('e')
+            t_base = t_parts[0]
+            t_exp = str(int(t_parts[1]))
+            t_exp_uni = t_exp.translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
+
+            st.metric(label="Mean solar wind plasma temperature ⟨T⟩", value=f"{t_base} × 10{t_exp_uni} K")
+
+        st.markdown("---")
+
+        tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
+
+        with tab_main_1:
+            tab_CME, tab_B, tab_V, tab_Density, tab_Temp = st.tabs(["CME geometry", "Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+
+            with tab_B:
+                st.pyplot(f0)
+                st.pyplot(f1)
+            with tab_V:
+                st.pyplot(f2)
+                st.pyplot(f3)
+            with tab_Density:
+                st.pyplot(f4)
+            with tab_Temp:
+                st.pyplot(f5)
+            with tab_CME:
+                col_fig, col_empty = st.columns([2, 1])
+                with col_fig:
+                    st.pyplot(f6)
+
+        with tab_main_4:
+            tab_cme_det, tab_DBM_TT_pred, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "DBM-based prediction of CME transit time", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+            with tab_cme_det:
+                st.pyplot(f7)
+
+        # Creating the button to download the txt file
         buffer = io.StringIO()
-        np.savetxt(buffer, out_data, fmt="%.6f", header="Time_[h] Bx_[nT]", comments="# ")
+        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K]"
+
+        np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
+
         st.download_button(
-            label="💾 Scarica Serie Temporale Bx (TXT)",
+            label="💾 Download complete simulated data set (as txt file)",
             data=buffer.getvalue(),
-            file_name=f"bx_timeseries_seed_{used_seed}.txt",
+            file_name=f"shield_timeseries.txt",
             mime="text/plain"
         )
