@@ -1173,7 +1173,7 @@ if st.button("Run simulation", type="primary"):
 
         # Creating the button to download the txt file
         buffer = io.StringIO()
-        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K] Time_[h] Acquired_Bx_[nT] Acquired_By_[nT] Acquired_Bz_[nT] Acquired_B_mag_[nT] Acquired_Vx_[km/s] Acquired_Vy_[km/s] Acquired_Vz_[km/s] Acquired_V_mag_[km/s] Acquired_Density_[cm^-3] Acquired_Temp_[K]"
+        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K] Acquired_Bx_[nT] Acquired_By_[nT] Acquired_Bz_[nT] Acquired_B_mag_[nT] Acquired_Vx_[km/s] Acquired_Vy_[km/s] Acquired_Vz_[km/s] Acquired_V_mag_[km/s] Acquired_Density_[cm^-3] Acquired_Temp_[K]"
 
         np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
 
