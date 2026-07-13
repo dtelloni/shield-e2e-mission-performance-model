@@ -206,16 +206,12 @@ with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
     st.markdown("**Solar wind plasma sensor**")
     swp_adc = st.slider("ADC resolution [bits]", 8, 24, 12, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
     swp_cutoff = st.number_input("Cutoff frequency [Hz]", value=0.5, help="Cutoff frequency of the low-pass anti-aliasing filter")
-
-    col_pla1, col_pla2 = st.columns(2)
-    with col_pla1:
-        swp_noise_v = st.number_input("Noise velocity [km/s]", value=2.0, help="Intrinsic noise level of the electronics (1-sigma)")
-        swp_noise_n = st.number_input("Density noise [cm⁻³]", value=0.5, help="Intrinsic noise level of the electronics (1-sigma)")
-        swp_noise_t = st.number_input("Temperature noise [K]", value=10000.0, help="Intrinsic noise level of the electronics (1-sigma)")
-    with col_pla2:
-        swp_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
-        swp_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
-        swp_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
+    swp_noise_v = st.number_input("Noise velocity [km/s]", value=2.0, help="Intrinsic noise level of the electronics (1-sigma)")
+    swp_noise_n = st.number_input("Density noise [cm⁻³]", value=0.5, help="Intrinsic noise level of the electronics (1-sigma)")
+    swp_noise_t = st.number_input("Temperature noise [K]", value=10000.0, help="Intrinsic noise level of the electronics (1-sigma)")
+    swp_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+    swp_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+    swp_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
 
 # Expander: Telemetry Gaps
 with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
@@ -1124,20 +1120,20 @@ if st.button("Run simulation", type="primary"):
         with tab_main_2:
             tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
 
-            with tab_B:
+            with tab_B_acq:
                 st.pyplot(f11)
                 st.caption(rf"Acquired magnetic field vector $\mathbf{{B}}$ time series")
                 st.pyplot(f12)
                 st.caption(rf"Power Spectral Density (PSD), magnetic compressibility spectrum, and flatness of the acquired magnetic field vector $\mathbf{{B}}$ time series")
-            with tab_V:
+            with tab_V_acq:
                 st.pyplot(f13)
                 st.caption(rf"Acquired solar wind velocity vector $\mathbf{{V}}$ time series")
                 st.pyplot(f14)
                 st.caption(rf"Power Spectral Density (PSD) and flatness of the acquired solar wind velocity vector $\mathbf{{V}}$ time series")
-            with tab_Density:
+            with tab_Density_acq:
                 st.pyplot(f15)
                 st.caption(rf"Acquired solar wind plasma density $\rho$ time series and corresponding Power Spectral Density (PSD) and flatness")
-            with tab_Temp:
+            with tab_Temp_acq:
                 st.pyplot(f16)
                 st.caption(rf"Acquired solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
 
