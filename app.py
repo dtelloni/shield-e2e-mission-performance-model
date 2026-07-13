@@ -119,7 +119,7 @@ with st.sidebar.expander("💨 Background solar wind", expanded=False):
     t_fast_target = st.number_input("Fast wind plasma temperature [K]", value=250000.0, help="Average plasma temperature in the fast solar wind stream")
     t_slow_target = st.number_input("Slow wind plasma temperature [K]", value=50000.0, help="Average plasma temperature in the slow solar wind stream")
     b0_mag = st.number_input("Mean magnetic field [nT]", value=7.5, help="Average intensity of the background Interplanetary Magnetic Field (IMF)")
-    var_b_tot = st.number_input("Total variance of magnetic field fluctuations [nT²]", value=9.0, value=9.0, help="Total energy of the turbulent magnetic field fluctuations")
+    var_b_tot = st.number_input("Total variance of magnetic field fluctuations [nT²]", value=9.0, help="Total energy of the turbulent magnetic field fluctuations")
     var_v_tot = st.number_input("Total variance of velocity field fluctuations [(km/s)²]", value=600.0, help="Total energy of the turbulent velocity field fluctuations")
     var_n_tot = st.number_input("Variance of plasma density fluctuations [cm⁻⁶]", value=1.0, help="Variance of the proton density fluctuations")
     var_t_tot = st.number_input("Variance of plasma temperature fluctuations [K²]", value=4.0e8, format="%.1e", help="Variance of the plasma temperature fluctuations")
