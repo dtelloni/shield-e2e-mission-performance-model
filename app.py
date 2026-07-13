@@ -1055,7 +1055,7 @@ def esegui_simulazione(cfg):
     axs16[1,1].axis('off')
     plt.tight_layout()
 
-	def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
+    def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
         ax.plot(x, f_he, 'r-', linewidth=1.5, label='HE Channel (>50 MeV)')
         ax.plot(x, f_le, 'b-', linewidth=1.5, label='LE Channel (>10 MeV)')
         ax.set_yscale('log')
