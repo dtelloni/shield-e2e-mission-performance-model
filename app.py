@@ -1188,7 +1188,7 @@ def esegui_simulazione(cfg):
     }
 
     # Data extraction for download
-    output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature, bx_acq, by_acq, bz_acq, b_acq, vx_acq, vy_acq, vz_acq, v_acq, n_acq, t_acq))
+    output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature, flux_he_ideal, flux_le_ideal, bx_acq, by_acq, bz_acq, b_acq, vx_acq, vy_acq, vz_acq, v_acq, n_acq, t_acq, flux_he_acq, flux_le_acq))
 
     return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, fig11, fig12, fig13, fig14, fig15, fig16, fig18, fig19, fig20, output_data, master_seed, metrics_dict
 
@@ -1326,7 +1326,7 @@ if st.button("Run simulation", type="primary"):
 
         # Creating the button to download the txt file
         buffer = io.StringIO()
-        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K] Acquired_Bx_[nT] Acquired_By_[nT] Acquired_Bz_[nT] Acquired_B_mag_[nT] Acquired_Vx_[km/s] Acquired_Vy_[km/s] Acquired_Vz_[km/s] Acquired_V_mag_[km/s] Acquired_Density_[cm^-3] Acquired_Temp_[K]"
+        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K] EPD_HE_[flux] EPD_LE_[flux] Acquired_Bx_[nT] Acquired_By_[nT] Acquired_Bz_[nT] Acquired_B_mag_[nT] Acquired_Vx_[km/s] Acquired_Vy_[km/s] Acquired_Vz_[km/s] Acquired_V_mag_[km/s] Acquired_Density_[cm^-3] Acquired_Temp_[K] Acquired_EPD_HE_[flux] Acquired_EPD_LE_[flux]"
 
         np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
 
