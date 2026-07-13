@@ -776,14 +776,6 @@ def esegui_simulazione(cfg):
     plot_timeseries(axs8[1,1], time_hours, b_dl, r'$|B|$', r'$|B|\,\,[nT]$')
     plt.tight_layout()
 
-    fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
-    fig2.suptitle('Solar wind plasma velocity at 0.84 au')
-    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$')
-    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True)
-    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True)
-    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$')
-    plt.tight_layout()
-
     fig9, axs9 = plt.subplots(2, 2, figsize=(10, 8))
     fig9.suptitle('Downlink solar wind plasma velocity (with telemetry gaps)')
     plot_timeseries(axs9[0,0], time_hours, vx_dl, r'$V_{x}$', r'$V_{x}\,\,[km/s]$')
