@@ -1122,7 +1122,7 @@ if st.button("Run simulation", type="primary"):
                     st.caption(f"Schematic representation of the impact geometry of the simulated Coronal Mass Ejection (CME) with SHIELD")
 
         with tab_main_2:
-            tab_B_acq, tab_V_acq, tab_Density,_acq tab_Temp_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+            tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
 
             with tab_B:
                 st.pyplot(f11)
