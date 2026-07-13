@@ -872,7 +872,7 @@ if st.button("Run simulation", type="primary"):
 
             with tab_B:
                 st.pyplot(f0)
-                st.caption(f"Simulated magnetic field vector **B** time series")
+                st.caption(f"Simulated magnetic field vector ***B*** time series")
                 st.pyplot(f1)
                 st.caption(f"Power Spectral Density (PSD), magnetic compressibility spectrum, and flatness of the imulated magnetic field time series")
             with tab_V:
