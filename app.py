@@ -598,9 +598,9 @@ def esegui_simulazione(cfg):
 
     fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
     fig0.suptitle('Magnetic field at 0.84 au')
-    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plt.tight_layout()
 
@@ -619,8 +619,8 @@ def esegui_simulazione(cfg):
     fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
     fig2.suptitle('Solar wind plasma velocity at 0.84 au')
     plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plt.tight_layout()
 
