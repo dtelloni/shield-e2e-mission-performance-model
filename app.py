@@ -132,7 +132,7 @@ with st.sidebar.expander("💨 Background solar wind", expanded=False):
 
 # Expander: CIR Shock Dynamics
 with st.sidebar.expander("⚡ Corotating Interaction Region (CIR)", expanded=False):
-    shock_width_pts = st.number_input("Stream transition width [# points]", value=120.0, help="Extent in points of the velocity transition from slow to fast wind")
+    shock_width_pts = st.number_input("Stream transition width [# points]", value=360.0, help="Extent in points of the velocity transition from slow to fast wind")
     compression_ratio_shock = st.number_input("CIR shock compression ratio", value=2.5, help="Amplification factor for density and magnetic field across the CIR shock wave")
 
 # Expander: CME Dynamics
