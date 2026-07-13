@@ -636,8 +636,8 @@ def esegui_simulazione(cfg):
     # ---------------------------------------------------
 
     # 2. Degrado Strumento (Poisson + Dead Time)
-    flux_he_acq = apply_epd_hardware(flux_he_ideal, dt, epd_cfg['gf'], epd_cfg['deadtime'], master_seed + 38)
-    flux_le_acq = apply_epd_hardware(flux_le_ideal, dt, epd_cfg['gf'], epd_cfg['deadtime'], master_seed + 39)
+    flux_he_acq = apply_epd_hardware(flux_he_ideal, dt, epd_cfg['gf'], epd_cfg['epd_deadtime'], master_seed + 38)
+    flux_le_acq = apply_epd_hardware(flux_le_ideal, dt, epd_cfg['gf'], epd_cfg['epd_deadtime'], master_seed + 39)
 
     # Telemetry gaps & downling simulation
     gap_mask = np.zeros(n_points, dtype=bool)
