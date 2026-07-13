@@ -113,7 +113,7 @@ with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
 # Expander: Background Solar Wind
 with st.sidebar.expander("💨 Background solar wind", expanded=False):
     v_fast_target = st.slider("Fast wind bulk speed [km/s]", 500.0, 1000.0, 800.0, step=10.0, help="Average bulk speed of the fast solar wind stream")
-    v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0, help="Average bulk speed of the slow solar wind stream"))
+    v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0, help="Average bulk speed of the slow solar wind stream")
     n_fast_target = st.number_input("Fast wind plasma density [cm⁻³]", value=3.0, help="Average proton density in the fast solar wind stream")
     n_slow_target = st.number_input("Slow wind plasma density [cm⁻³]", value=10.0, help="Average proton density in the slow solar wind stream")
     t_fast_target = st.number_input("Fast wind plasma temperature [K]", value=250000.0, help="Average plasma temperature in the fast solar wind stream")
