@@ -248,6 +248,9 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
 
 # Expander: Energetic Particle Detector (EPD)
 with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
+	st.markdown("**Particle propagation**")
+    epd_turb = st.slider("SEP turbulence variance", 0.0, 2.0, 0.4, step=0.1, help="Level of log-normal turbulent modulation (pitch-angle scattering) applied to the physical flux")
+
     st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
     epd_he_beta = st.number_input("HE Particle speed [fraction of c]", value=0.30, step=0.05, help="Velocità delle particelle veloci rispetto alla velocità della luce")
     epd_he_bg = st.number_input("HE Background flux", value=0.1, help="Flusso di background galattico (GCR)")
@@ -312,7 +315,8 @@ cfg = {
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
     'epd': {
         'he_beta': epd_he_beta, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
-        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp
+        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp,
+        'turb_variance': epd_turb  # <--- AGGIUNGI QUESTA CHIAVE
     },
     'instruments': {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
@@ -623,8 +627,8 @@ def esegui_simulazione(cfg):
     flux_le_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, le_delay_hours, epd_cfg['le_bg'], epd_cfg['le_peak'], epd_cfg['le_esp'], 15.0)
 
     # --- Modulazione Turbolenta del Flusso ---
-    sep_turb_he = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 40, pos_freqs, 1)
-    sep_turb_le = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 41, pos_freqs, 1)
+    sep_turb_he = shape_component(n_points, dt, f_break, p_param, epd_cfg['turb_variance'], master_seed + 40, pos_freqs, 1)
+    sep_turb_le = shape_component(n_points, dt, f_break, p_param, epd_cfg['turb_variance'], master_seed + 41, pos_freqs, 1)
     
     flux_he_ideal *= np.exp(sep_turb_he)
     flux_le_ideal *= np.exp(sep_turb_le)
