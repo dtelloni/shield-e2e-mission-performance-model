@@ -37,6 +37,57 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
 
     return data_acquired
 
+def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_esp, decay_hours):
+    """
+    Genera il profilo fisico di flusso di un evento SEP per un dato canale di energia.
+    """
+    time_h = t_array * dt / 3600.0
+    flux = np.ones_like(t_array) * f_bg
+    
+    if cme_launch_idx > 0:
+        t_launch_h = cme_launch_idx * dt / 3600.0
+        t_arrival_h = t_launch_h + delay_hours
+        
+        # 1. Prompt Peak (Accelerazione al brillamento)
+        # Crescita rapida e decadimento esponenziale
+        for i, t in enumerate(time_h):
+            if t >= t_arrival_h:
+                flux[i] += f_prompt * np.exp(-(t - t_arrival_h) / decay_hours)
+                
+        # 2. ESP Peak (Accelerazione locale allo shock)
+        if shock_idx > 0:
+            t_shock_h = shock_idx * dt / 3600.0
+            esp_width_h = 2.0  # Larghezza tipica del picco ESP
+            flux += f_esp * np.exp(-np.abs(time_h - t_shock_h) / esp_width_h)
+            
+    return flux
+
+def apply_epd_hardware(ideal_flux, dt, geometric_factor, dead_time_sec, seed):
+    """
+    Applica i limiti hardware di un rivelatore di particelle (Poisson noise + Dead time).
+    """
+    rng = np.random.RandomState(seed)
+    
+    # 1. Flusso ideale -> Conteggi attesi (Expected counts)
+    expected_counts = ideal_flux * geometric_factor * dt
+    
+    # 2. Rumore quantico di rilevazione (Poisson distribution)
+    # Poisson richiede valori interi positivi
+    expected_counts = np.clip(expected_counts, a_min=0, a_max=None)
+    measured_counts = rng.poisson(expected_counts)
+    
+    # 3. Saturazione da Tempo Morto (Paralyzable model)
+    # Tasso di conteggio (Counts per second)
+    true_rate = measured_counts / dt
+    
+    # Equazione del tempo morto paralizzabile: R_obs = R_true * exp(-R_true * tau)
+    obs_rate = true_rate * np.exp(-true_rate * dead_time_sec)
+    
+    # 4. Riconversione in flusso misurato
+    acquired_flux = obs_rate / geometric_factor
+    
+    return acquired_flux
+
 def generate_p_model(n_points, p, seed):
     """Intermittency function (p-model)"""
     rng = np.random.RandomState(seed)
@@ -195,6 +246,23 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
     hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0, help="Maximum plasma density peak that typically characteristic of HPS")
     hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5, help="Temperature reduction at the center of the HPS corresponding to the density increase (for pressure balance)")
 
+# Expander: Energetic Particle Detector (EPD)
+with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
+    st.markdown("**Instrument parameters**")
+    epd_gf = st.number_input("Geometric factor [cm² sr]", value=1.5, help="Fattore geometrico che converte il flusso fisico in conteggi al secondo")
+    epd_deadtime = st.number_input("Dead time [μs]", value=10.0, help="Tempo morto dell'elettronica (causa saturazione ad alti flussi)") * 1e-6
+    
+    st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
+    epd_he_delay = st.number_input("HE Transit delay [h]", value=1.0, help="Tempo impiegato dalle particelle veloci per raggiungere la sonda dopo l'eruzione")
+    epd_he_bg = st.number_input("HE Background flux", value=0.1, help="Flusso di background galattico (GCR)")
+    epd_he_peak = st.number_input("HE Prompt peak flux", value=1e3, format="%.1e")
+    
+    st.markdown("**Low Energy (LE) Channel (e.g., >10 MeV)**")
+    epd_le_delay = st.number_input("LE Transit delay [h]", value=3.5, help="Ritardo maggiore per via della velocità minore delle particelle (Velocity Dispersion)")
+    epd_le_bg = st.number_input("LE Background flux", value=1.0)
+    epd_le_peak = st.number_input("LE Prompt peak flux", value=1e4, format="%.1e")
+    epd_le_esp = st.number_input("LE ESP peak flux (at shock)", value=5e3, format="%.1e", help="Picco locale accelerato dall'onda d'urto della CME")
+
 # Expander: Instruments Specifications
 with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
     st.markdown("**Magnetometer**")
@@ -242,6 +310,11 @@ cfg = {
         'cme_shock_efficiency': cme_shock_efficiency
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
+    'epd': {
+        'gf': epd_gf, 'deadtime': epd_deadtime,
+        'he_delay': epd_he_delay, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
+        'le_delay': epd_le_delay, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp
+    },
     'instruments': {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
         'swp_adc': swp_adc, 'swp_cutoff': swp_cutoff,
@@ -277,6 +350,8 @@ def esegui_simulazione(cfg):
     cme_bounds_h = None
     hcs_time_h = None
     sheath_bounds_h = None
+    cme_launch_idx = -1  # <--- AGGIUNGI QUESTA
+    epd_shock_idx = -1   # <--- AGGIUNGI QUESTA
 
     if sim['use_fixed_seed'] == 'y':
         master_seed = int(sim['fixed_seed_value'])
@@ -448,6 +523,9 @@ def esegui_simulazione(cfg):
         cme_start_sec = t_center_sec - (fr_dur_h * 3600.0 / 2.0)
         shock_cme_time_sec = cme_start_sec - (cme_cfg['gap_shock_cme_hours'] * 3600.0)
         shock_cme_idx = int(shock_cme_time_sec / dt)
+        
+        epd_shock_idx = shock_cme_idx
+        cme_launch_idx = max(0, epd_shock_idx - int(40.0 * 3600.0 / dt))
 
         cme_strength = cme_cfg['fr_amp_max'] / bg['b0_mag']
         cr_shock_cme = np.clip(1.2 + (cme_strength * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
@@ -526,6 +604,21 @@ def esegui_simulazione(cfg):
     t_acq = apply_sensor_transfer_function(t_temperature, dt, inst['swp_cutoff'], inst['swp_noise_t'], inst['swp_adc'], inst['swp_fsr_t'], master_seed + 36)
     t_acq = np.clip(t_acq, a_min=1000.0, a_max=None)
 
+	# ===================================================
+    # == EPD ACQUISITION & PHYSICS                     ==
+    # ===================================================
+    epd_cfg = cfg['epd']
+    
+    # 1. Fisica Ideale (Madre Natura)
+    # Per il canale HE (High Energy) decadimento veloce (10h), no ESP peak
+    flux_he_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['he_delay'], epd_cfg['he_bg'], epd_cfg['he_peak'], 0.0, 10.0)
+    # Per il canale LE (Low Energy) decadimento lento (15h), con ESP peak allo shock
+    flux_le_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['le_delay'], epd_cfg['le_bg'], epd_cfg['le_peak'], epd_cfg['le_esp'], 15.0)
+
+    # 2. Degrado Strumento (Poisson + Dead Time)
+    flux_he_acq = apply_epd_hardware(flux_he_ideal, dt, epd_cfg['gf'], epd_cfg['deadtime'], master_seed + 38)
+    flux_le_acq = apply_epd_hardware(flux_le_ideal, dt, epd_cfg['gf'], epd_cfg['deadtime'], master_seed + 39)
+
     # Telemetry gaps & downling simulation
     gap_mask = np.zeros(n_points, dtype=bool)
     rng_gaps = np.random.RandomState(master_seed + 27)
@@ -551,6 +644,9 @@ def esegui_simulazione(cfg):
     v_dl = np.where(gap_mask, np.nan, v_acq)
     n_dl = np.where(gap_mask, np.nan, n_acq)
     t_dl = np.where(gap_mask, np.nan, t_acq)
+
+    flux_he_dl = np.where(gap_mask, np.nan, flux_he_acq)  # <--- AGGIUNGI QUESTA
+    flux_le_dl = np.where(gap_mask, np.nan, flux_le_acq)  # <--- AGGIUNGI QUESTA
 
     # Linear interpolation for recovering time gaps and NaNs
     def interpolate_gaps(arr, mask):
@@ -959,6 +1055,35 @@ def esegui_simulazione(cfg):
     axs16[1,1].axis('off')
     plt.tight_layout()
 
+	def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
+        ax.plot(x, f_he, 'r-', linewidth=1.5, label='HE Channel (>50 MeV)')
+        ax.plot(x, f_le, 'b-', linewidth=1.5, label='LE Channel (>10 MeV)')
+        ax.set_yscale('log')
+        ax.set_title(title)
+        ax.set_ylabel(r'$Flux\,\,[counts/(cm^2 sr s)]$')
+        ax.set_xlabel(r'$Time\,\,[h]$')
+        ax.set_xlim(0, max(x))
+        if cme_bounds is not None:
+            ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
+        if shock_idx > 0:
+            ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME Shock')
+        ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
+
+    # Figura 18: Ideal
+    fig18, ax18 = plt.subplots(figsize=(12, 4))
+    plot_epd(ax18, time_hours, flux_he_ideal, flux_le_ideal, 'Ideal SEP Event Flux (Mother Nature)', cme_bounds_h, epd_shock_idx)
+    plt.tight_layout()
+
+    # Figura 19: Acquired
+    fig19, ax19 = plt.subplots(figsize=(12, 4))
+    plot_epd(ax19, time_hours, flux_he_acq, flux_le_acq, 'Acquired SEP Flux (Poisson Noise & Dead Time limit)', cme_bounds_h, epd_shock_idx)
+    plt.tight_layout()
+
+    # Figura 20: Downlink
+    fig20, ax20 = plt.subplots(figsize=(12, 4))
+    plot_epd(ax20, time_hours, flux_he_dl, flux_le_dl, 'Downlink SEP Flux (Telemetry Gaps)', cme_bounds_h, epd_shock_idx)
+    plt.tight_layout()
+
     # ===========================================
     # == 4. DRAG-BASED MODEL (DBM) CALCULATION ==
     # ===========================================
@@ -1046,7 +1171,7 @@ def esegui_simulazione(cfg):
     # Data extraction for download
     output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature, bx_acq, by_acq, bz_acq, b_acq, vx_acq, vy_acq, vz_acq, v_acq, n_acq, t_acq))
 
-    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, fig11, fig12, fig13, fig14, fig15, fig16, output_data, master_seed, metrics_dict
+    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, fig11, fig12, fig13, fig14, fig15, fig16, fig18, fig19, fig20, output_data, master_seed, metrics_dict
 
 # ======================
 # == 6. WEB FRONT-END ==
@@ -1061,7 +1186,7 @@ st.write("Use the sidebar to configure the transients and solar wind plasma prop
 
 if st.button("Run simulation", type="primary"):
     with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
-        f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, out_data, used_seed, metrics = esegui_simulazione(cfg)
+        f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f18, f19, f20, out_data, used_seed, metrics = esegui_simulazione(cfg)
 
         st.success('Simulation successfully completed!')
 
@@ -1093,7 +1218,7 @@ if st.button("Run simulation", type="primary"):
         tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
         with tab_main_1:
-            tab_CME, tab_B, tab_V, tab_Density, tab_Temp = st.tabs(["CME geometry", "Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+            tab_CME, tab_B, tab_V, tab_Density, tab_Temp, tab_EPD = st.tabs(["CME geometry", "Magnetic field", "Solar wind velocity", "Density", "Temperature"])
 
             with tab_B:
                 st.pyplot(f0)
@@ -1111,6 +1236,9 @@ if st.button("Run simulation", type="primary"):
             with tab_Temp:
                 st.pyplot(f5)
                 st.caption(rf"Simulated solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
+            with tab_EPD: # Ricorda di definire tab_EPD nella lista st.tabs!
+                st.pyplot(f18)
+                st.caption("Ideal Solar Energetic Particle (SEP) flux exhibiting velocity dispersion.")
             with tab_CME:
                 col_fig, col_empty = st.columns([2, 1])
                 with col_fig:
@@ -1118,7 +1246,7 @@ if st.button("Run simulation", type="primary"):
                     st.caption(f"Schematic representation of the impact geometry of the simulated Coronal Mass Ejection (CME) with SHIELD")
 
         with tab_main_2:
-            tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+            tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq, tab_EPD_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
 
             with tab_B_acq:
                 st.pyplot(f11)
@@ -1136,9 +1264,12 @@ if st.button("Run simulation", type="primary"):
             with tab_Temp_acq:
                 st.pyplot(f16)
                 st.caption(rf"Acquired solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
+            with tab_EPD_acq: # Ricorda di definire tab_EPD_acq nella lista st.tabs!
+                st.pyplot(f19)
+                st.caption("Acquired SEP flux showing Poisson counting statistics and dead-time saturation at the peak.")
 
         with tab_main_3:
-            tab_B_dl, tab_V_dl, tab_Density_Temp_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
+            tab_B_dl, tab_V_dl, tab_Density_Temp_dl, tab_EPD_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
             with tab_B_dl:
                 st.pyplot(f8)
                 st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series downlinked to Earth")
@@ -1148,6 +1279,9 @@ if st.button("Run simulation", type="primary"):
             with tab_Density_Temp_dl:
                 st.pyplot(f10)
                 st.caption(rf"Simulated solar wind plasma density $\rho$ and temperature $T$ time series downlinked to Earth")
+            with tab_EPD_dl: # Ricorda di definire tab_EPD_dl nella lista st.tabs!
+                st.pyplot(f20)
+                st.caption("Downlink SEP flux with telemetry gaps.")
 
         with tab_main_4:
             tab_cme_det, tab_DBM_TT_pred, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "DBM-based prediction of CME transit time", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
