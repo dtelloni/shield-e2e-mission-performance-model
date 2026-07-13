@@ -872,20 +872,20 @@ if st.button("Run simulation", type="primary"):
 
             with tab_B:
                 st.pyplot(f0)
-                st.caption(f"Simulated magnetic field vector $\mathbf{B}$ time series")
+                st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series")
                 st.pyplot(f1)
-                st.caption(f"Power Spectral Density (PSD), magnetic compressibility spectrum, and flatness of the simulated magnetic field vector $\mathbf{B}$ time series")
+                st.caption(rf"Power Spectral Density (PSD), magnetic compressibility spectrum, and flatness of the simulated magnetic field vector $\mathbf{{B}}$ time series")
             with tab_V:
                 st.pyplot(f2)
-                st.caption(f"Simulated solar wind velocity vector $\mathbf{V}$ time series")
+                st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
                 st.pyplot(f3)
-                st.caption(f"Power Spectral Density (PSD) and flatness of the simulated solar wind velocity vector $\mathbf{V}$ time series")
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the simulated solar wind velocity vector $\mathbf{{V}}$ time series")
             with tab_Density:
                 st.pyplot(f4)
-                st.caption(f"Simulated solar wind plasma density $\\rho$ time series and corresponding Power Spectral Density (PSD) and flatness")
+                st.caption(rf"Simulated solar wind plasma density $\rho$ time series and corresponding Power Spectral Density (PSD) and flatness")
             with tab_Temp:
                 st.pyplot(f5)
-                st.caption(f"Simulated solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
+                st.caption(rf"Simulated solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
             with tab_CME:
                 col_fig, col_empty = st.columns([2, 1])
                 with col_fig:
@@ -896,13 +896,13 @@ if st.button("Run simulation", type="primary"):
             tab_B_dl, tab_V_dl, tab_Density_Temp_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
             with tab_B_dl:
                 st.pyplot(f8)
-                st.caption(f"Simulated magnetic field vector $\mathbf{B}$ time series downlinked to Earth")
+                st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series downlinked to Earth")
             with tab_V_dl:
                 st.pyplot(f9)
-                st.caption(f"Simulated solar wind velocity vector $\mathbf{V}$ time series downlinked to Earth")
+                st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series downlinked to Earth")
             with tab_Density_Temp_dl:
                 st.pyplot(f10)
-                st.caption(f"Simulated solar wind plasma density $\\rho$ and temperature $T$ time series downlinked to Earth")
+                st.caption(rf"Simulated solar wind plasma density $\rho$ and temperature $T$ time series downlinked to Earth")
 
         with tab_main_4:
             tab_cme_det, tab_DBM_TT_pred, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "DBM-based prediction of CME transit time", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
