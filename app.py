@@ -228,6 +228,7 @@ def esegui_simulazione(cfg):
 
     cme_bounds_h = None
     hcs_time_h = None
+    sheath_bounds_h = None
 
     if sim['use_fixed_seed'] == 'y':
         master_seed = int(sim['fixed_seed_value'])
@@ -416,6 +417,9 @@ def esegui_simulazione(cfg):
             sheath_len = cme_start_idx - shock_cme_idx
             sheath_idx = shock_cme_idx + np.arange(sheath_len)
 
+            if len(sheath_idx) > 0:
+                sheath_bounds_h = (time_hours[sheath_idx[0]], time_hours[sheath_idx[-1]])
+
             sheath_turbulence = 1.0 + (cr_shock_cme - 1.0) * 0.4
             noise_amp = (cr_shock_cme - 1.0) * 0.3
 
@@ -553,7 +557,7 @@ def esegui_simulazione(cfg):
     tau_minutes = tau * (dt / 60.0)
 
     # Plot definition
-    def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None):
+    def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None):
         ax.plot(x, y, color='black', linewidth=1)
         ax.set_title(title)
         ax.set_ylabel(ylabel)
@@ -568,6 +572,9 @@ def esegui_simulazione(cfg):
             has_labels = True
         if hcs_time is not None:
             ax.axvline(hcs_time, color='green', linestyle='--', linewidth=2, label='HCS crossing')
+            has_labels = True
+        if sheath_bounds is not None:
+            ax.axvspan(sheath_bounds[0], sheath_bounds[1], color='blue', alpha=0.15, label='Sheath region')
             has_labels = True
         if has_labels:
             ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
@@ -598,10 +605,10 @@ def esegui_simulazione(cfg):
 
     fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
     fig0.suptitle('Magnetic field at 0.84 au')
-    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
     plt.tight_layout()
 
     fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
@@ -618,10 +625,10 @@ def esegui_simulazione(cfg):
 
     fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
     fig2.suptitle('Solar wind plasma velocity at 0.84 au')
-    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
-    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
     plt.tight_layout()
 
     fig3, axs3 = plt.subplots(2, 2, figsize=(10, 8))
@@ -633,7 +640,7 @@ def esegui_simulazione(cfg):
 
     fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
     fig4.suptitle('Solar wind plasma density at 0.84 au')
-    plot_timeseries(axs4[0,0], time_hours, n_density, r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs4[0,0], time_hours, n_density, r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
     plot_psd(axs4[0,1], plot_freqs, psd_rho, y_ref_rho_53, y_ref_rho_1, r'$PSD$', r'$PSD\,\,[cm^{-6} Hz^{-1}]$')
     plot_flatness(axs4[1,0], tau_minutes, flatness_rho, r'$Flatness$')
     axs4[1,1].axis('off')
@@ -641,7 +648,7 @@ def esegui_simulazione(cfg):
 
     fig5, axs5 = plt.subplots(2, 2, figsize=(10, 8))
     fig5.suptitle('Solar wind plasma temperature at 0.84 au')
-    plot_timeseries(axs5[0,0], time_hours, t_temperature, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs5[0,0], time_hours, t_temperature, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
     plot_psd(axs5[0,1], plot_freqs, psd_t, y_ref_t_53, y_ref_t_1, r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$')
     plot_flatness(axs5[1,0], tau_minutes, flatness_t, r'$Flatness$')
     axs5[1,1].axis('off')
