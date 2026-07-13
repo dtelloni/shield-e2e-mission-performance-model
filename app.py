@@ -248,10 +248,6 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
 
 # Expander: Energetic Particle Detector (EPD)
 with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
-    st.markdown("**Instrument parameters**")
-    epd_gf = st.number_input("Geometric factor [cm² sr]", value=1.5, help="Fattore geometrico che converte il flusso fisico in conteggi al secondo")
-    epd_deadtime = st.number_input("Dead time [μs]", value=10.0, help="Tempo morto dell'elettronica (causa saturazione ad alti flussi)") * 1e-6
-    
     st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
     epd_he_delay = st.number_input("HE Transit delay [h]", value=1.0, help="Tempo impiegato dalle particelle veloci per raggiungere la sonda dopo l'eruzione")
     epd_he_bg = st.number_input("HE Background flux", value=0.1, help="Flusso di background galattico (GCR)")
@@ -280,6 +276,10 @@ with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
     swp_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
     swp_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
     swp_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
+
+    st.markdown("**Instrument parameters**")
+    epd_gf = st.number_input("Geometric factor [cm² sr]", value=1.5, help="Fattore geometrico che converte il flusso fisico in conteggi al secondo")
+    epd_deadtime = st.number_input("Dead time [μs]", value=10.0, help="Tempo morto dell'elettronica (causa saturazione ad alti flussi)") * 1e-6
 
 # Expander: Telemetry Gaps
 with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
@@ -311,7 +311,6 @@ cfg = {
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
     'epd': {
-        'gf': epd_gf, 'deadtime': epd_deadtime,
         'he_delay': epd_he_delay, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
         'le_delay': epd_le_delay, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp
     },
@@ -319,7 +318,8 @@ cfg = {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
         'swp_adc': swp_adc, 'swp_cutoff': swp_cutoff,
         'swp_noise_v': swp_noise_v, 'swp_noise_n': swp_noise_n, 'swp_noise_t': swp_noise_t,
-        'swp_fsr_v': swp_fsr_v, 'swp_fsr_n': swp_fsr_n, 'swp_fsr_t': swp_fsr_t
+        'swp_fsr_v': swp_fsr_v, 'swp_fsr_n': swp_fsr_n, 'swp_fsr_t': swp_fsr_t,
+		'epd_gf': epd_gf, 'epd_deadtime': epd_deadtime
     },
     'telemetry': {'nan_percentage': nan_percentage, 'num_holes': num_holes, 'hole_width_pts': hole_width_pts}
 }
@@ -609,18 +609,30 @@ def esegui_simulazione(cfg):
     # ===================================================
     epd_cfg = cfg['epd']
     
+    # Calcolo cinematico del tempo di volo
+    c_km_s = 299792.458  # Velocità della luce in km/s
+    au_to_km = 1.495978707e8
+    dist_km = prb['r_au'] * au_to_km
+    
+    # t = d / v (convertito in ore)
+    he_delay_hours = (dist_km / (epd_cfg['he_beta'] * c_km_s)) / 3600.0
+    le_delay_hours = (dist_km / (epd_cfg['le_beta'] * c_km_s)) / 3600.0
+    
     # 1. Fisica Ideale (Madre Natura)
-    flux_he_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['he_delay'], epd_cfg['he_bg'], epd_cfg['he_peak'], 0.0, 10.0)
-    flux_le_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['le_delay'], epd_cfg['le_bg'], epd_cfg['le_peak'], epd_cfg['le_esp'], 15.0)
+    flux_he_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, he_delay_hours, epd_cfg['he_bg'], epd_cfg['he_peak'], 0.0, 10.0)
+    flux_le_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, le_delay_hours, epd_cfg['le_bg'], epd_cfg['le_peak'], epd_cfg['le_esp'], 15.0)
 
-    # --- MODIFICA: Modulazione Turbolenta del Flusso ---
-    # Le particelle subiscono pitch-angle scattering nel vento solare. 
-    # Generiamo un rumore intermittente e lo applichiamo come modulazione log-normale.
+    # --- Modulazione Turbolenta del Flusso ---
     sep_turb_he = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 40, pos_freqs, 1)
     sep_turb_le = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 41, pos_freqs, 1)
     
     flux_he_ideal *= np.exp(sep_turb_he)
     flux_le_ideal *= np.exp(sep_turb_le)
+    # -----------------------------------------
+
+    # 2. Degrado Strumento (Poisson + Dead Time)
+    flux_he_acq = apply_epd_hardware(flux_he_ideal, dt, inst['epd_gf'], inst['epd_deadtime'], master_seed + 38)
+    flux_le_acq = apply_epd_hardware(flux_le_ideal, dt, inst['epd_gf'], inst['epd_deadtime'], master_seed + 39)
     # ---------------------------------------------------
 
     # 2. Degrado Strumento (Poisson + Dead Time)
