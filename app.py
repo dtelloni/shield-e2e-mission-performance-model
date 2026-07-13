@@ -75,106 +75,106 @@ st.sidebar.markdown("---")
 # Help Page
 if app_page == "Help & Documentation":
     st.title("📖 Help & Documentation")
-    st.info("")
+    st.info("Documentation goes here...")
     st.stop()
 
 st.sidebar.title("🌀 MHD Parameters")
 st.sidebar.markdown("---")
 
 # Main Switches (Flags)
-include_shock = st.sidebar.radio("Include CIR shock (slow -> fast)?", ['y', 'n'], horizontal=True)
+include_shock = st.sidebar.radio("Include CIR shock (slow -> fast)?", ['y', 'n'], horizontal=True, help="Simulates a Corotating Interaction Region (CIR) created by the impact of a fast solar wind stream interacting with a slow one")
 wind_type = 'f'
 if include_shock == 'n':
-    wind_type = st.sidebar.radio("Background solar wind type", ['Fast', 'Slow'], horizontal=True)
+    wind_type = st.sidebar.radio("Background solar wind type", ['Fast', 'Slow'], horizontal=True, help="Selects the background solar wind type (fast, tenuous, and Alfvénic, or slow, dense, and more compressible)")
 
-flux_rope = st.sidebar.radio("Include CME flux rope?", ['y', 'n'], horizontal=True)
-include_hcs = st.sidebar.radio("Include HCS crossing?", ['y', 'n'], horizontal=True)
+flux_rope = st.sidebar.radio("Include CME flux rope?", ['y', 'n'], horizontal=True, help="Injects a Coronal Mass Ejection (CME) modeled as a magnetic flux rope into the time series")
+include_hcs = st.sidebar.radio("Include HCS crossing?", ['y', 'n'], horizontal=True, help="Simulates the crossing of the Heliospheric Current Sheet (HCS), resulting in a magnetic polarity inversion and density enhancement")
 
 st.sidebar.markdown("---")
 
 # Expander: Global and Simulation Parameters
 with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
-    n_points = st.selectbox("Time series # points", [2048, 4096, 8192, 16384, 32768], index=2)
-    dt = st.number_input("Sampling time [s]", value=60.0)
-    p_param = st.slider("Intermittency level (p-model)", 0.5, 0.9, 0.72, step=0.01)
-    t_break = st.number_input("Spectral break [s]", value=3600.0)
+    n_points = st.selectbox("Time series # points", [2048, 4096, 8192, 16384, 32768], index=2, help="Total number of simulation points (must be a power of 2 to optimize the FFT algorithm)")
+    dt = st.number_input("Sampling time [s]", value=60.0, help="Temporal resolution (sampling time) of the simulated data in seconds")
+    p_param = st.slider("Intermittency level (p-model)", 0.5, 0.9, 0.72, step=0.01, help="Intermittency model parameter: values close to 1 indicate highly intermittent turbulence, while 0.5 indicates no intermittency")
+    t_break = st.number_input("Spectral break [s]", value=3600.0, help="Time scale separating the injection region from the inertial range")
 
-    use_fixed_seed = st.radio("Use fixed master seed?", ['y', 'n'], index=1, horizontal=True)
+    use_fixed_seed = st.radio("Use fixed master seed?", ['y', 'n'], index=1, horizontal=True, help="Fixes the random number generator to reproduce the exact same time series in subsequent runs")
     fixed_seed_value = 0
     if use_fixed_seed == 'y':
-        fixed_seed_value = st.number_input("Master seed value", value=0, step=1)
+        fixed_seed_value = st.number_input("Master seed value", value=0, step=1, help="Integer value of the master seed")
 
 # Expander: Spacecraft Orbital Parameters
 with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
-    r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01)
-    lambda_probe_deg = st.number_input("Probe longitude [deg]", value=0.0)
-    phi_probe_deg = st.number_input("Probe latitude [deg]", value=0.0)
+    r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01, help="Heliocentric distance of the probe from the Sun in Astronomical Units")
+    lambda_probe_deg = st.number_input("Probe longitude [deg]", value=0.0, help="Heliographic longitude of the probe in the ecliptic plane")
+    phi_probe_deg = st.number_input("Probe latitude [deg]", value=0.0, help="Heliographic latitude of the probe")
 
 # Expander: Background Solar Wind
 with st.sidebar.expander("💨 Background solar wind", expanded=False):
-    v_fast_target = st.slider("Fast wind bulk speed [km/s]", 500.0, 1000.0, 800.0, step=10.0)
-    v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0)
-    n_fast_target = st.number_input("Fast wind plasma density [cm⁻³]", value=3.0)
-    n_slow_target = st.number_input("Slow wind plasma density [cm⁻³]", value=10.0)
-    t_fast_target = st.number_input("Fast wind plasma temperature [K]", value=250000.0)
-    t_slow_target = st.number_input("Slow wind plasma temperature [K]", value=50000.0)
-    b0_mag = st.number_input("Mean magnetic field [nT]", value=7.5)
-    var_b_tot = st.number_input("Total variance of magnetic field fluctuations [nT²]", value=9.0)
-    var_v_tot = st.number_input("Total variance of velocity field fluctuations [(km/s)²]", value=600.0)
-    var_n_tot = st.number_input("Variance of plasma density fluctuations [cm⁻⁶]", value=1.0)
-    var_t_tot = st.number_input("Variance of plasma temperature fluctuations [K²]", value=4.0e8, format="%.1e")
+    v_fast_target = st.slider("Fast wind bulk speed [km/s]", 500.0, 1000.0, 800.0, step=10.0, help="Average bulk speed of the fast solar wind stream")
+    v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0, help="Average bulk speed of the slow solar wind stream"))
+    n_fast_target = st.number_input("Fast wind plasma density [cm⁻³]", value=3.0, help="Average proton density in the fast solar wind stream")
+    n_slow_target = st.number_input("Slow wind plasma density [cm⁻³]", value=10.0, help="Average proton density in the slow solar wind stream")
+    t_fast_target = st.number_input("Fast wind plasma temperature [K]", value=250000.0, help="Average plasma temperature in the fast solar wind stream")
+    t_slow_target = st.number_input("Slow wind plasma temperature [K]", value=50000.0, help="Average plasma temperature in the slow solar wind stream")
+    b0_mag = st.number_input("Mean magnetic field [nT]", value=7.5, help="Average intensity of the background Interplanetary Magnetic Field (IMF)")
+    var_b_tot = st.number_input("Total variance of magnetic field fluctuations [nT²]", value=9.0, value=9.0, help="Total energy of the turbulent magnetic field fluctuations")
+    var_v_tot = st.number_input("Total variance of velocity field fluctuations [(km/s)²]", value=600.0, help="Total energy of the turbulent velocity field fluctuations")
+    var_n_tot = st.number_input("Variance of plasma density fluctuations [cm⁻⁶]", value=1.0, help="Variance of the proton density fluctuations")
+    var_t_tot = st.number_input("Variance of plasma temperature fluctuations [K²]", value=4.0e8, format="%.1e", help="Variance of the plasma temperature fluctuations")
 
     st.markdown("**Turbulence properties**")
-    r_fast = st.slider("Fast wind Alfvénicity", 0.0, 1.0, 0.9, step=0.05)
-    r_slow = st.slider("Slow wind Alfvénicity", 0.0, 1.0, 0.3, step=0.05)
-    mag_comp_fast = st.slider("Fast wind magnetic compressibility", 0.0, 1.0, 0.1, step=0.05)
-    mag_comp_slow = st.slider("Slow wind magnetic compressibility", 0.0, 1.0, 0.8, step=0.05)
+    r_fast = st.slider("Fast wind Alfvénicity", 0.0, 1.0, 0.9, step=0.05, help="Correlation degree between velocity and magnetic field fluctuations in the fast solar wind stream (1 = pure Alfvén modes)")
+    r_slow = st.slider("Slow wind Alfvénicity", 0.0, 1.0, 0.3, step=0.05, help="Correlation degree between velocity and magnetic field fluctuations in the slow solar wind stream (0 = pure compressive modes)")
+    mag_comp_fast = st.slider("Fast wind magnetic compressibility", 0.0, 1.0, 0.1, step=0.05, help="Magnetic compressibility in the fast solar wind stream (low values indicate primarily 2D turbulence)")
+    mag_comp_slow = st.slider("Slow wind magnetic compressibility", 0.0, 1.0, 0.8, step=0.05, help="Magnetic compressibility in the slow solar wind stream (values close to 1 indicate primarily slab turbulence)")
 
 # Expander: CIR Shock Dynamics
 with st.sidebar.expander("⚡ Corotating Interaction Region (CIR)", expanded=False):
-    shock_width_pts = st.number_input("Stream transition width [# points]", value=120.0)
-    compression_ratio_shock = st.number_input("CIR shock compression ratio", value=2.5)
+    shock_width_pts = st.number_input("Stream transition width [# points]", value=120.0, help="Extent in points of the velocity transition from slow to fast wind")
+    compression_ratio_shock = st.number_input("CIR shock compression ratio", value=2.5, help="Amplification factor for density and magnetic field across the CIR shock wave")
 
 # Expander: CME Dynamics
 with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
-    fr_amp_max = st.number_input("Maximum amplitude of the CME magnetic field [nT]", value=5.0)
-    fr_dur_max_h = st.number_input("CME maximum duration [h]", value=15.0)
-    fr_expansion_speed = st.number_input("CME radial expansion speed [km/s]", value=40.0)
-    fr_density_dip = st.slider("CME density drop (fraction)", 0.1, 1.0, 0.4)
-    fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.05, 1.0, 0.1)
+    fr_amp_max = st.number_input("Maximum amplitude of the CME magnetic field [nT]", value=5.0, help="Magnetic field strength at the center of the CME")
+    fr_dur_max_h = st.number_input("CME maximum duration [h]", value=15.0, help="Total transit duration if the CME is crossed perfectly along its center")
+    fr_expansion_speed = st.number_input("CME radial expansion speed [km/s]", value=40.0, help="Internal expansion speed of the CME (generates the classic sawtooth profile)")
+    fr_density_dip = st.slider("CME density drop (fraction)", 0.1, 1.0, 0.4, help="Fraction of plasma density dip inside the CME (typically more tenuous than the surrounding wind)")
+    fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.05, 1.0, 0.1, help="Fraction of plasma temperature dip inside the CME (which expands and cools)")
 
     st.markdown("**Internal flux rope & shock parameters**")
-    theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=90.0)
-    phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=90.0)
-    asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=0.0)
-    cme_v_jump_scale = st.number_input("CME shock velocity jump scale [km/s]", value=80.0)
-    gap_shock_cme_hours = st.number_input("Time gap between shock and CME [h]", value=3.0)
-    shock_cme_width_pts = st.number_input("CME shock transition width [# points]", value=2.0)
-    cme_shock_efficiency = st.slider("CME shock driving efficiency", 0.0, 1.5, 0.6, step=0.1)
+    theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=90.0, help="Tilt of the CME flux rope cylinder axis (90° = axis in the YZ plane perpendicular to the radial direction)")
+    phi_fr_deg = st.number_input("Flux rope azimuthal angle (phi) [deg]", value=90.0, help="Azimuthal orientation of the CME flux rope axis")
+    asymmetry_factor = st.number_input("Flux rope magnetic asymmetry factor", value=0.0, help="Simulates the asymmetric compression on the CME front (0 = ideal symmetric model, >1 = stronger field at the leading edge)")
+    cme_v_jump_scale = st.number_input("CME shock velocity jump scale [km/s]", value=80.0, help="Magnitude of the radial velocity jump at the CME-driven shock wave")
+    gap_shock_cme_hours = st.number_input("Time gap between shock and CME [h]", value=3.0, help="Time gap between the CME-driven shock wave passage and the entry into the CME flux rope")
+    shock_cme_width_pts = st.number_input("CME shock transition width [# points]", value=2.0, help="Steepness of the CME-driven shock transition in data points")
+    cme_shock_efficiency = st.slider("CME shock driving efficiency", 0.0, 1.5, 0.6, step=0.1, help="Factor linking the CME magnetic strength to the compression ratio of the preceding shock")
 
     st.markdown("**CME sheath region**")
-    cme_sheath_n_scale = st.number_input("Sheath density fluctuation scale", value=2.0)
-    cme_sheath_t_scale = st.number_input("Sheath bulk heating factor", value=2.5)
-    cme_sheath_t_fluct_scale = st.number_input("Sheath thermal fluctuation amplitude [K]", value=50000.0)
-    cme_sheath_v_par_scale = st.number_input("Sheath parallel velocity turbulence [km/s]", value=40.0)
-    cme_sheath_v_perp_scale = st.number_input("Sheath transverse velocity turbulence [km/s]", value=20.0)
+    cme_sheath_n_scale = st.number_input("Sheath density fluctuation scale", value=2.0, help="Amplification factor of density fluctuations in the CME turbulent sheath")
+    cme_sheath_t_scale = st.number_input("Sheath bulk heating factor", value=2.5, help="Multiplicative factor for the average heating of the compressed plasma in the CME turbulent sheath")
+    cme_sheath_t_fluct_scale = st.number_input("Sheath thermal fluctuation amplitude [K]", value=50000.0, help="Amplitude of the thermal noise added in the CME sheath region")
+    cme_sheath_v_par_scale = st.number_input("Sheath parallel velocity turbulence [km/s]", value=40.0, help="Level of longitudinal kinematic noise added to the CME sheath")
+    cme_sheath_v_perp_scale = st.number_input("Sheath transverse velocity turbulence [km/s]", value=20.0, help="Level of transverse kinematic noise (flow deflections) added to the CME sheath")
 
     st.markdown("**CME impact geometry**")
-    lambda_cme_deg = st.number_input("CME longitude (w/r the ecliptic plane) [deg]", value=5.0)
-    phi_cme_deg = st.number_input("CME latitude (w/r the Sun-Earth direction) [deg]", value=3.0)
-    half_width_cme_deg = st.number_input("CME width [deg]", value=30.0)
+    lambda_cme_deg = st.number_input("CME longitude (w/r the ecliptic plane) [deg]", value=5.0, help="Longitudinal propagation direction of the CME with respect to the ecliptic plane")
+    phi_cme_deg = st.number_input("CME latitude (w/r the Sun-Earth direction) [deg]", value=3.0, help="Latitudinal propagation direction of the CME with respect to the Sun-Earth axis")
+    half_width_cme_deg = st.number_input("CME width [deg]", value=30.0, help="Angular half-width of the CME (used to calculate the impact parameter with the spacecraft)")
 
 # Expander: HCS Dynamics
 with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=False):
-    hcs_width_pts = st.number_input("HCS transition width [# points]", value=30.0)
-    hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0)
-    hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5)
+    hcs_width_pts = st.number_input("HCS transition width [# points]", value=30.0, help="Number of points over which the magnetic field rotation and polarity inversion occur")
+    hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0, help="Maximum plasma density peak that typically characteristic of HPS")
+    hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5, help="Temperature reduction at the center of the HPS corresponding to the density increase (for pressure balance)")
 
 # Expander: Telemetry Gaps
 with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
-    nan_percentage = st.slider("Random telemetry losses [%]", 0.0, 20.0, 2.0, step=0.5)
-    num_holes = st.number_input("Number of continuous data gaps", min_value=0, max_value=50, value=3)
-    hole_width_pts = st.number_input("Width of continuous gaps [# points]", min_value=10, max_value=1000, value=100)
+    nan_percentage = st.slider("Random telemetry losses [%]", 0.0, 20.0, 2.0, step=0.5, help="Percentage of individually lost data packets converted to NaN in the downlink")
+    num_holes = st.number_input("Number of continuous data gaps", min_value=0, max_value=50, value=3, help="Number of prolonged telemetry blackouts (continuous gaps) inserted randomly")
+    hole_width_pts = st.number_input("Width of continuous gaps [# points]", min_value=10, max_value=1000, value=100, help="Length in number of points of each signal telemetry blackout")
 
 # Dynamic Dictionary
 cfg = {
