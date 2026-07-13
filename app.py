@@ -248,7 +248,7 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
 
 # Expander: Energetic Particle Detector (EPD)
 with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
-	st.markdown("**Particle propagation**")
+    st.markdown("**Particle propagation**")
     epd_turb = st.slider("SEP turbulence variance", 0.0, 2.0, 0.4, step=0.1, help="Level of log-normal turbulent modulation (pitch-angle scattering) applied to the physical flux")
 
     st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
