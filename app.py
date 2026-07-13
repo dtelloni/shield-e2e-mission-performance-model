@@ -1218,7 +1218,7 @@ if st.button("Run simulation", type="primary"):
         tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
         with tab_main_1:
-            tab_CME, tab_B, tab_V, tab_Density, tab_Temp, tab_EPD = st.tabs(["CME geometry", "Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+            tab_CME, tab_B, tab_V, tab_Density, tab_Temp, tab_EPD = st.tabs(["CME geometry", "Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
             with tab_B:
                 st.pyplot(f0)
@@ -1246,7 +1246,7 @@ if st.button("Run simulation", type="primary"):
                     st.caption(f"Schematic representation of the impact geometry of the simulated Coronal Mass Ejection (CME) with SHIELD")
 
         with tab_main_2:
-            tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq, tab_EPD_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+            tab_B_acq, tab_V_acq, tab_Density_acq, tab_Temp_acq, tab_EPD_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
             with tab_B_acq:
                 st.pyplot(f11)
@@ -1269,7 +1269,7 @@ if st.button("Run simulation", type="primary"):
                 st.caption("Acquired SEP flux showing Poisson counting statistics and dead-time saturation at the peak.")
 
         with tab_main_3:
-            tab_B_dl, tab_V_dl, tab_Density_Temp_dl, tab_EPD_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
+            tab_B_dl, tab_V_dl, tab_Density_Temp_dl, tab_EPD_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature", "Particle"])
             with tab_B_dl:
                 st.pyplot(f8)
                 st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series downlinked to Earth")
