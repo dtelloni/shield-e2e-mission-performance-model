@@ -610,10 +610,18 @@ def esegui_simulazione(cfg):
     epd_cfg = cfg['epd']
     
     # 1. Fisica Ideale (Madre Natura)
-    # Per il canale HE (High Energy) decadimento veloce (10h), no ESP peak
     flux_he_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['he_delay'], epd_cfg['he_bg'], epd_cfg['he_peak'], 0.0, 10.0)
-    # Per il canale LE (Low Energy) decadimento lento (15h), con ESP peak allo shock
     flux_le_ideal = generate_sep_profile(t_array, dt, cme_launch_idx, epd_shock_idx, epd_cfg['le_delay'], epd_cfg['le_bg'], epd_cfg['le_peak'], epd_cfg['le_esp'], 15.0)
+
+    # --- MODIFICA: Modulazione Turbolenta del Flusso ---
+    # Le particelle subiscono pitch-angle scattering nel vento solare. 
+    # Generiamo un rumore intermittente e lo applichiamo come modulazione log-normale.
+    sep_turb_he = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 40, pos_freqs, 1)
+    sep_turb_le = shape_component(n_points, dt, f_break, p_param, 0.4, master_seed + 41, pos_freqs, 1)
+    
+    flux_he_ideal *= np.exp(sep_turb_he)
+    flux_le_ideal *= np.exp(sep_turb_le)
+    # ---------------------------------------------------
 
     # 2. Degrado Strumento (Poisson + Dead Time)
     flux_he_acq = apply_epd_hardware(flux_he_ideal, dt, epd_cfg['gf'], epd_cfg['deadtime'], master_seed + 38)
