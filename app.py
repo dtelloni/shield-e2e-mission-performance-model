@@ -598,10 +598,10 @@ def esegui_simulazione(cfg):
 
     fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
     fig0.suptitle('Magnetic field at 0.84 au')
-    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
+    plot_timeseries(axs0[0,0], time_hours, bx, r'$B_{x}$', r'$B_{x}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[0,1], time_hours, by, r'$B_{y}$', r'$B_{y}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[1,0], time_hours, bz, r'$B_{z}$', r'$B_{z}\,\,[nT]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs0[1,1], time_hours, b, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plt.tight_layout()
 
     fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
@@ -618,10 +618,10 @@ def esegui_simulazione(cfg):
 
     fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
     fig2.suptitle('Solar wind plasma velocity at 0.84 au')
-    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
-    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
+    plot_timeseries(axs2[0,0], time_hours, vx, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[0,1], time_hours, vy, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[1,0], time_hours, vz, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
+    plot_timeseries(axs2[1,1], time_hours, v, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plt.tight_layout()
 
     fig3, axs3 = plt.subplots(2, 2, figsize=(10, 8))
@@ -633,7 +633,7 @@ def esegui_simulazione(cfg):
 
     fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
     fig4.suptitle('Solar wind plasma density at 0.84 au')
-    plot_timeseries(axs4[0,0], time_hours, n_density, r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
+    plot_timeseries(axs4[0,0], time_hours, n_density, r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plot_psd(axs4[0,1], plot_freqs, psd_rho, y_ref_rho_53, y_ref_rho_1, r'$PSD$', r'$PSD\,\,[cm^{-6} Hz^{-1}]$')
     plot_flatness(axs4[1,0], tau_minutes, flatness_rho, r'$Flatness$')
     axs4[1,1].axis('off')
@@ -641,7 +641,7 @@ def esegui_simulazione(cfg):
 
     fig5, axs5 = plt.subplots(2, 2, figsize=(10, 8))
     fig5.suptitle('Solar wind plasma temperature at 0.84 au')
-    plot_timeseries(axs5[0,0], time_hours, t_temperature, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h))
+    plot_timeseries(axs5[0,0], time_hours, t_temperature, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h)
     plot_psd(axs5[0,1], plot_freqs, psd_t, y_ref_t_53, y_ref_t_1, r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$')
     plot_flatness(axs5[1,0], tau_minutes, flatness_t, r'$Flatness$')
     axs5[1,1].axis('off')
@@ -799,9 +799,6 @@ def esegui_simulazione(cfg):
     axs10[1,0].axis('off')
     axs10[1,1].axis('off')
     plt.tight_layout()
-
-
-
 
     # ===========================================
     # == 4. DRAG-BASED MODEL (DBM) CALCULATION ==
