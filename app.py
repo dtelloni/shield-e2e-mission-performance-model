@@ -249,12 +249,12 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
 # Expander: Energetic Particle Detector (EPD)
 with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
     st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
-    epd_he_delay = st.number_input("HE Transit delay [h]", value=1.0, help="Tempo impiegato dalle particelle veloci per raggiungere la sonda dopo l'eruzione")
+    epd_he_beta = st.number_input("HE Particle speed [fraction of c]", value=0.30, step=0.05, help="Velocità delle particelle veloci rispetto alla velocità della luce")
     epd_he_bg = st.number_input("HE Background flux", value=0.1, help="Flusso di background galattico (GCR)")
     epd_he_peak = st.number_input("HE Prompt peak flux", value=1e3, format="%.1e")
     
     st.markdown("**Low Energy (LE) Channel (e.g., >10 MeV)**")
-    epd_le_delay = st.number_input("LE Transit delay [h]", value=3.5, help="Ritardo maggiore per via della velocità minore delle particelle (Velocity Dispersion)")
+    epd_le_beta = st.number_input("LE Particle speed [fraction of c]", value=0.05, step=0.01, help="Velocità minore, genera il ritardo cinematico (velocity dispersion)")
     epd_le_bg = st.number_input("LE Background flux", value=1.0)
     epd_le_peak = st.number_input("LE Prompt peak flux", value=1e4, format="%.1e")
     epd_le_esp = st.number_input("LE ESP peak flux (at shock)", value=5e3, format="%.1e", help="Picco locale accelerato dall'onda d'urto della CME")
@@ -311,8 +311,8 @@ cfg = {
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
     'epd': {
-        'he_delay': epd_he_delay, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
-        'le_delay': epd_le_delay, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp
+        'he_beta': epd_he_beta, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
+        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp
     },
     'instruments': {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
