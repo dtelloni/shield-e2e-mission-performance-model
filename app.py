@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import time
 import io
 import scipy.special as sp
+import scipy.signal as signal
 from scipy.optimize import fsolve
 from waveletFunctions import wavelet
 
@@ -12,6 +13,29 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # ===============================
 # == 1. MATHEMATICAL FUNCTIONS ==
 # ===============================
+
+def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, full_scale_range, seed):
+    """Physical and acquisition limits of the sensor relative to ideal data"""
+    # 1. Low-pass filter (bandwidth limitation)
+    nyquist = 0.5 / dt
+    if 0 < cutoff_hz < nyquist:
+        b, a = signal.butter(4, cutoff_hz / nyquist, btype='low')
+        data_filtered = signal.filtfilt(b, a, data)
+    else:
+        data_filtered = np.copy(data)
+
+    # 2. Electronic noise (white noise)
+    rng = np.random.RandomState(seed)
+    data_noisy = data_filtered + rng.normal(0, noise_sigma, len(data))
+
+    # 3. Analog-to-Digital (ADS) quantization
+    q_step = (2 * full_scale_range) / (2**adc_bits)
+
+    # 4. Saturation at the sensor physical limits (phased digitization)
+    data_clipped = np.clip(data_noisy, -full_scale_range, full_scale_range)
+    data_acquired = np.round(data_clipped / q_step) * q_step
+
+    return data_acquired
 
 def generate_p_model(n_points, p, seed):
     """Intermittency function (p-model)"""
@@ -171,6 +195,28 @@ with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=Fal
     hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0, help="Maximum plasma density peak that typically characteristic of HPS")
     hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5, help="Temperature reduction at the center of the HPS corresponding to the density increase (for pressure balance)")
 
+# Expander: Instruments Specifications
+with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
+    st.markdown("**Magnetometer**")
+    mag_adc = st.slider("ADC resolution [bits]", 8, 24, 16, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
+    mag_noise = st.number_input("Noise magnetic field [nT]", value=0.015, format="%.3f", help="Intrinsic noise level of the electronics (1-sigma)")
+    mag_cutoff = st.number_input("Cutoff frequency [Hz]", value=2.0, help="Cutoff frequency of the low-pass anti-aliasing filter")
+    mag_fsr = st.number_input("Full scale range [nT]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+
+    st.markdown("**Solar wind plasma sensor**")
+    swp_adc = st.slider("ADC resolution [bits]", 8, 24, 12, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
+    swp_cutoff = st.number_input("Cutoff frequency [Hz]", value=0.5, help="Cutoff frequency of the low-pass anti-aliasing filter")
+
+    col_pla1, col_pla2 = st.columns(2)
+    with col_pla1:
+        swp_noise_v = st.number_input("Noise velocity [km/s]", value=2.0, help="Intrinsic noise level of the electronics (1-sigma)")
+        swp_noise_n = st.number_input("Density noise [cm⁻³]", value=0.5, help="Intrinsic noise level of the electronics (1-sigma)")
+        swp_noise_t = st.number_input("Temperature noise [K]", value=10000.0, help="Intrinsic noise level of the electronics (1-sigma)")
+    with col_pla2:
+        swp_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+        swp_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+        swp_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
+
 # Expander: Telemetry Gaps
 with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
     nan_percentage = st.slider("Random telemetry losses [%]", 0.0, 20.0, 2.0, step=0.5, help="Percentage of individually lost data packets converted to NaN in the downlink")
@@ -200,6 +246,12 @@ cfg = {
         'cme_shock_efficiency': cme_shock_efficiency
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
+    'instruments': {
+        'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
+        'swp_adc': swp_adc, 'swp_cutoff': swp_cutoff,
+        'swp_noise_v': swp_noise_v, 'swp_noise_n': swp_noise_n, 'swp_noise_t': swp_noise_t,
+        'swp_fsr_v': swp_fsr_v, 'swp_fsr_n': swp_fsr_n, 'swp_fsr_t': swp_fsr_t
+    },
     'telemetry': {'nan_percentage': nan_percentage, 'num_holes': num_holes, 'hole_width_pts': hole_width_pts}
 }
 
@@ -457,6 +509,27 @@ def esegui_simulazione(cfg):
     b = np.sqrt(bx**2 + by**2 + bz**2)
     v = np.sqrt(vx**2 + vy**2 + vz**2)
 
+    # Sensor acquisition (transfer functions)
+    inst = cfg['instruments']
+
+    # Magnetometer sensor
+    bx_acq = apply_sensor_transfer_function(bx, dt, inst['mag_cutoff'], inst['mag_noise'], inst['mag_adc'], inst['mag_fsr'], master_seed + 29)
+    by_acq = apply_sensor_transfer_function(by, dt, inst['mag_cutoff'], inst['mag_noise'], inst['mag_adc'], inst['mag_fsr'], master_seed + 30)
+    bz_acq = apply_sensor_transfer_function(bz, dt, inst['mag_cutoff'], inst['mag_noise'], inst['mag_adc'], inst['mag_fsr'], master_seed + 31)
+    b_acq = np.sqrt(bx_acq**2 + by_acq**2 + bz_acq**2)
+
+    # Solar wind plasma sensor
+    vx_acq = apply_sensor_transfer_function(vx, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 32)
+    vy_acq = apply_sensor_transfer_function(vy, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 33)
+    vz_acq = apply_sensor_transfer_function(vz, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 34)
+    v_acq = np.sqrt(vx_acq**2 + vy_acq**2 + vz_acq**2)
+
+    n_acq = apply_sensor_transfer_function(n_density, dt, inst['swp_cutoff'], inst['swp_noise_n'], inst['swp_adc'], inst['swp_fsr_n'], master_seed + 35)
+    n_acq = np.clip(n_acq, a_min=0.1, a_max=None)
+
+    t_acq = apply_sensor_transfer_function(t_temperature, dt, inst['swp_cutoff'], inst['swp_noise_t'], inst['swp_adc'], inst['swp_fsr_t'], master_seed + 36)
+    t_acq = np.clip(t_acq, a_min=1000.0, a_max=None)
+
     # Telemetry gaps & downling simulation
     gap_mask = np.zeros(n_points, dtype=bool)
     rng_gaps = np.random.RandomState(master_seed + 27)
@@ -472,16 +545,16 @@ def esegui_simulazione(cfg):
         gap_mask[hole_start : hole_start + cfg['telemetry']['hole_width_pts']] = True
 
     # Creating "Downlink" time series by inserting NaN values
-    bx_dl = np.where(gap_mask, np.nan, bx)
-    by_dl = np.where(gap_mask, np.nan, by)
-    bz_dl = np.where(gap_mask, np.nan, bz)
-    b_dl  = np.where(gap_mask, np.nan, b)
-    vx_dl = np.where(gap_mask, np.nan, vx)
-    vy_dl = np.where(gap_mask, np.nan, vy)
-    vz_dl = np.where(gap_mask, np.nan, vz)
-    v_dl  = np.where(gap_mask, np.nan, v)
-    n_dl  = np.where(gap_mask, np.nan, n_density)
-    t_dl  = np.where(gap_mask, np.nan, t_temperature)
+    bx_dl = np.where(gap_mask, np.nan, bx_acq)
+    by_dl = np.where(gap_mask, np.nan, by_acq)
+    bz_dl = np.where(gap_mask, np.nan, bz_acq)
+    b_dl = np.where(gap_mask, np.nan, b_acq)
+    vx_dl = np.where(gap_mask, np.nan, vx_acq)
+    vy_dl = np.where(gap_mask, np.nan, vy_acq)
+    vz_dl = np.where(gap_mask, np.nan, vz_acq)
+    v_dl = np.where(gap_mask, np.nan, v_acq)
+    n_dl = np.where(gap_mask, np.nan, n_acq)
+    t_dl = np.where(gap_mask, np.nan, t_acq)
 
     # Linear interpolation for recovering time gaps and NaNs
     def interpolate_gaps(arr, mask):
@@ -492,8 +565,16 @@ def esegui_simulazione(cfg):
         interp_arr[mask] = np.interp(missing_idx, valid_idx, arr[valid_idx])
         return interp_arr
 
+    bx_interp = interpolate_gaps(bx_dl, gap_mask)
     by_interp = interpolate_gaps(by_dl, gap_mask)
     bz_interp = interpolate_gaps(bz_dl, gap_mask)
+    b_interp = interpolate_gaps(b_dl, gap_mask)
+    vx_interp = interpolate_gaps(vx_dl, gap_mask)
+    vy_interp = interpolate_gaps(vy_dl, gap_mask)
+    vz_interp = interpolate_gaps(vz_dl, gap_mask)
+    v_interp = interpolate_gaps(v_dl, gap_mask)
+    n_interp = interpolate_gaps(n_dl, gap_mask)
+    t_interp = interpolate_gaps(t_dl, gap_mask)
 
     norm_fft = lambda x: np.fft.fft(x - np.mean(x)) / n_points
 
@@ -555,6 +636,38 @@ def esegui_simulazione(cfg):
         flatness_t[k] = np.mean(np.abs(dtemp)**4) / (np.mean(np.abs(dtemp)**2)**2)
 
     tau_minutes = tau * (dt / 60.0)
+
+    fft_b_mag_acq = norm_fft(b_interp)
+    fft_bx_acq = norm_fft(bx_interp)
+    fft_by_acq = norm_fft(by_interp)
+    fft_bz_acq = norm_fft(bz_interp)
+    fft_vx_acq = norm_fft(vx_interp)
+    fft_vy_acq = norm_fft(vy_interp)
+    fft_vz_acq = norm_fft(vz_interp)
+    fft_rho_acq = norm_fft(n_interp)
+    fft_t_acq = norm_fft(t_interp)
+
+    psd_com_b_acq = (np.abs(fft_b_mag_acq[1:n_half])**2) * 2.0 * dt * n_points
+    psd_dir_b_acq = (np.abs(fft_bx_acq[1:n_half])**2 + np.abs(fft_by_acq[1:n_half])**2 + np.abs(fft_bz_acq[1:n_half])**2) * 2.0 * dt * n_points
+    psd_dir_v_acq = (np.abs(fft_vx_acq[1:n_half])**2 + np.abs(fft_vy_acq[1:n_half])**2 + np.abs(fft_vz_acq[1:n_half])**2) * 2.0 * dt * n_points
+    psd_rho_acq = (np.abs(fft_rho_acq[1:n_half])**2) * 2.0 * dt * n_points
+    psd_t_acq = (np.abs(fft_t_acq[1:n_half])**2) * 2.0 * dt * n_points
+
+    magnetic_compressibility_acq = psd_com_b_acq / psd_dir_b_acq
+
+    flatness_b_acq, flatness_v_acq, flatness_rho_acq, flatness_t_acq = np.zeros(n_tau), np.zeros(n_tau), np.zeros(n_tau), np.zeros(n_tau)
+
+    for k in range(n_tau):
+        tk = int(tau[k])
+        db_acq = b_interp[tk:] - b_interp[:-tk]
+        dv_acq = v_interp[tk:] - v_interp[:-tk]
+        drho_acq = n_interp[tk:] - n_interp[:-tk]
+        dtemp_acq = t_interp[tk:] - t_interp[:-tk]
+
+        flatness_b_acq[k] = np.mean(np.abs(db_acq)**4) / (np.mean(np.abs(db_acq)**2)**2)
+        flatness_v_acq[k] = np.mean(np.abs(dv_acq)**4) / (np.mean(np.abs(dv_acq)**2)**2)
+        flatness_rho_acq[k] = np.mean(np.abs(drho_acq)**4) / (np.mean(np.abs(drho_acq)**2)**2)
+        flatness_t_acq[k] = np.mean(np.abs(dtemp_acq)**4) / (np.mean(np.abs(dtemp_acq)**2)**2)
 
     # Plot definition
     def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None):
@@ -799,6 +912,57 @@ def esegui_simulazione(cfg):
     axs10[1,1].axis('off')
     plt.tight_layout()
 
+    fig11, axs11 = plt.subplots(2, 2, figsize=(10, 8))
+    fig11.suptitle('Acquired magnetic field at 0.84 au')
+    plot_timeseries(axs11[0,0], time_hours, bx_acq, r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs11[0,1], time_hours, by_acq, r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs11[1,0], time_hours, bz_acq, r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs11[1,1], time_hours, b_acq, r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plt.tight_layout()
+
+    fig12, axs12 = plt.subplots(2, 2, figsize=(10, 8))
+    fig12.suptitle('Power Spectral Density (PSD), magnetic compressibility and flatness of acquired B')
+    plot_psd(axs12[0,0], plot_freqs, psd_dir_b_acq, y_ref_b_53, y_ref_b_1, r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$')
+    axs12[0,1].loglog(plot_freqs, magnetic_compressibility_acq, 'k-')
+    mean_comp = np.mean(mag_comp_profile)
+    axs12[0,1].axhline(mean_comp, color='r', linestyle='--')
+    axs12[0,1].text(min(plot_freqs)*1.5, mean_comp*1.5, f'Average={mean_comp:.2f}', color='r')
+    axs12[0,1].set_title(r'$Magnetic\,\,compressibility$')
+    plot_flatness(axs12[1,0], tau_minutes, flatness_b_acq, r'$Flatness$')
+    axs12[1,1].axis('off')
+    plt.tight_layout()
+
+    fig13, axs13 = plt.subplots(2, 2, figsize=(10, 8))
+    fig13.suptitle('Acquired solar wind plasma velocity at 0.84 au')
+    plot_timeseries(axs13[0,0], time_hours, vx_acq, r'$V_{x}$', r'$V_{x}\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs13[0,1], time_hours, vy_acq, r'$V_{y}$', r'$V_{y}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs13[1,0], time_hours, vz_acq, r'$V_{z}$', r'$V_{z}\,\,[km/s]$', show_zero=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_timeseries(axs13[1,1], time_hours, v_acq, r'$|V|$', r'$|V|\,\,[km/s]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plt.tight_layout()
+
+    fig14, axs14 = plt.subplots(2, 2, figsize=(10, 8))
+    fig14.suptitle('Power Spectral Density (PSD) and flatness of acquired V')
+    plot_psd(axs14[0,0], plot_freqs, psd_dir_v_acq, y_ref_v_53, y_ref_v_1, r'$PSD$', r'$PSD\,\,[(km/s)^{2} Hz^{-1}]$')
+    plot_flatness(axs14[1,0], tau_minutes, flatness_v_acq, r'$Flatness$')
+    axs14[0,1].axis('off'); axs14[1,1].axis('off')
+    plt.tight_layout()
+
+    fig15, axs15 = plt.subplots(2, 2, figsize=(10, 8))
+    fig15.suptitle('Acquired solar wind plasma density at 0.84 au')
+    plot_timeseries(axs15[0,0], time_hours, n_acq, r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_psd(axs15[0,1], plot_freqs, psd_rho_acq, y_ref_rho_53, y_ref_rho_1, r'$PSD$', r'$PSD\,\,[cm^{-6} Hz^{-1}]$')
+    plot_flatness(axs15[1,0], tau_minutes, flatness_rho_acq, r'$Flatness$')
+    axs15[1,1].axis('off')
+    plt.tight_layout()
+
+    fig16, axs16 = plt.subplots(2, 2, figsize=(10, 8))
+    fig16.suptitle('Acquired solar wind plasma temperature at 0.84 au')
+    plot_timeseries(axs16[0,0], time_hours, t_acq, r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=cme_bounds_h, hcs_time=hcs_time_h, sheath_bounds=sheath_bounds_h)
+    plot_psd(axs16[0,1], plot_freqs, psd_t_acq, y_ref_t_53, y_ref_t_1, r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$')
+    plot_flatness(axs16[1,0], tau_minutes, flatness_t_acq, r'$Flatness$')
+    axs16[1,1].axis('off')
+    plt.tight_layout()
+
     # ===========================================
     # == 4. DRAG-BASED MODEL (DBM) CALCULATION ==
     # ===========================================
@@ -884,9 +1048,9 @@ def esegui_simulazione(cfg):
     }
 
     # Data extraction for download
-    output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature))
+    output_data = np.column_stack((time_hours, bx, by, bz, b, vx, vy, vz, v, n_density, t_temperature, bx_acq, by_acq, bz_acq, b_acq, vx_acq, vy_acq, vz_acq, v_acq, n_acq, t_acq))
 
-    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, output_data, master_seed, metrics_dict
+    return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, fig11, fig12, fig13, fig14, fig15, fig16, output_data, master_seed, metrics_dict
 
 # ======================
 # == 6. WEB FRONT-END ==
@@ -901,7 +1065,7 @@ st.write("Use the sidebar to configure the transients and solar wind plasma prop
 
 if st.button("Run simulation", type="primary"):
     with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
-        f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, out_data, used_seed, metrics = esegui_simulazione(cfg)
+        f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, out_data, used_seed, metrics = esegui_simulazione(cfg)
 
         st.success('Simulation successfully completed!')
 
@@ -957,6 +1121,26 @@ if st.button("Run simulation", type="primary"):
                     st.pyplot(f6)
                     st.caption(f"Schematic representation of the impact geometry of the simulated Coronal Mass Ejection (CME) with SHIELD")
 
+        with tab_main_2:
+            tab_B_acq, tab_V_acq, tab_Density,_acq tab_Temp_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature"])
+
+            with tab_B:
+                st.pyplot(f11)
+                st.caption(rf"Acquired magnetic field vector $\mathbf{{B}}$ time series")
+                st.pyplot(f12)
+                st.caption(rf"Power Spectral Density (PSD), magnetic compressibility spectrum, and flatness of the acquired magnetic field vector $\mathbf{{B}}$ time series")
+            with tab_V:
+                st.pyplot(f13)
+                st.caption(rf"Acquired solar wind velocity vector $\mathbf{{V}}$ time series")
+                st.pyplot(f14)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the acquired solar wind velocity vector $\mathbf{{V}}$ time series")
+            with tab_Density:
+                st.pyplot(f15)
+                st.caption(rf"Acquired solar wind plasma density $\rho$ time series and corresponding Power Spectral Density (PSD) and flatness")
+            with tab_Temp:
+                st.pyplot(f16)
+                st.caption(rf"Acquired solar wind plasma temperature $T$ time series and corresponding Power Spectral Density (PSD) and flatness")
+
         with tab_main_3:
             tab_B_dl, tab_V_dl, tab_Density_Temp_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density & temperature"])
             with tab_B_dl:
@@ -993,7 +1177,7 @@ if st.button("Run simulation", type="primary"):
 
         # Creating the button to download the txt file
         buffer = io.StringIO()
-        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K]"
+        full_header = "Time_[h] Bx_[nT] By_[nT] Bz_[nT] B_mag_[nT] Vx_[km/s] Vy_[km/s] Vz_[km/s] V_mag_[km/s] Density_[cm^-3] Temp_[K] Time_[h] Acquired_Bx_[nT] Acquired_By_[nT] Acquired_Bz_[nT] Acquired_B_mag_[nT] Acquired_Vx_[km/s] Acquired_Vy_[km/s] Acquired_Vz_[km/s] Acquired_V_mag_[km/s] Acquired_Density_[cm^-3] Acquired_Temp_[K]"
 
         np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
 
