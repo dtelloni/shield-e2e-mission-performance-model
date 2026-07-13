@@ -966,7 +966,7 @@ if st.button("Run simulation", type="primary"):
 
             with tab_DBM_TT_pred:
                 if metrics['dbm_tt_hours'] > 0 and not np.isnan(metrics['dbm_tt_hours']):
-                    st.markdown("### Drag-Based Model (DBM) Forecast")
+                    st.markdown("### 🏎️ Drag-Based Model (DBM) Forecast")
                     st.write("Kinematic propagation of the CME from the SHIELD probe to Earth calculated solving the non-linear aerodynamic drag equation")
 
                     st.markdown("---")
