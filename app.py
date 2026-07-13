@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import time
 import io
 import scipy.special as sp
+from scipy.optimize import fsolve
 from waveletFunctions import wavelet
 
 st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
@@ -326,6 +327,7 @@ def esegui_simulazione(cfg):
         t_profile *= shock_profile
 
     if flg['flux_rope'].lower() == 'y':
+        cme_mask = np.zeros(n_points, dtype=bool)
         cme_cfg = cfg['cme']
         fr_center_h = (n_points * dt / 3600.0) / 2.0
         r_cme = cme_cfg['fr_dur_max_h'] / 2.0
@@ -358,6 +360,7 @@ def esegui_simulazione(cfg):
         b_fr_x, b_fr_y, b_fr_z = np.zeros(n_points), np.zeros(n_points), np.zeros(n_points)
 
         if len(idx_fr) > 0:
+            cme_mask[idx_fr] = True
             decay_profile = np.exp(-cme_cfg['asymmetry_factor'] * (tau_fr[idx_fr] + 1.0) / 2.0)
             alpha_r = 2.4048 * np.abs(tau_fr[idx_fr])
             b_axial = fr_amp * sp.j0(alpha_r) * decay_profile
@@ -782,8 +785,55 @@ def esegui_simulazione(cfg):
     axs10[1,1].axis('off')
     plt.tight_layout()
 
+
+
+
+    # ===========================================
+    # == 4. DRAG-BASED MODEL (DBM) CALCULATION ==
+    # ===========================================
+
+    if flg['flux_rope'].lower() == 'y' and np.any(cme_mask):
+        v0_cme = np.mean(vx[cme_mask])
+        w_bg = np.mean(vx[~cme_mask])
+
+        rng_drag = np.random.RandomState(master_seed + 28)
+        mean_drag_fast = 1.39e-7
+        mean_drag_slow = 0.67e-7
+        std_drag_fast = 0.45e-7
+        std_drag_slow = 0.12e-7
+
+        if flg['include_shock'].lower() == 'y':
+            gamma = rng_drag.normal((mean_drag_fast + mean_drag_slow) / 2.0, (std_drag_fast + std_drag_slow) / 2.0)
+        else:
+            if flg['wind_type'].lower() == 'fast':
+                gamma = rng_drag.normal(mean_drag_fast, std_drag_fast)
+            else:
+                gamma = rng_drag.normal(mean_drag_slow, std_drag_slow)
+
+        r0_km = prb['r_au'] * 1.496e8
+        r_target_km = 1.0 * 1.496e8
+        dist_to_go = r_target_km - r0_km
+
+        # Integrated analytical equation of the DBM
+        def dbm_root(t):
+            delta_v = v0_cme - w_bg
+            drag_term = np.sign(delta_v) * (1.0 / gamma) * np.log(1.0 + gamma * np.abs(delta_v) * t)
+            return (w_bg * t + drag_term) - dist_to_go
+
+        if dist_to_go > 0:
+            t_guess = dist_to_go / v0_cme
+            try:
+                tt_seconds = fsolve(dbm_root, t_guess)[0]
+                tt_hours = tt_seconds / 3600.0
+            except:
+                tt_hours = np.nan
+        else:
+            tt_hours = 0.0
+    else:
+        v0_cme, w_bg, gamma, tt_hours = np.nan, np.nan, np.nan, np.nan
+
     # ===================================================
-    # == 4. REAL-TIME PHYSICAL DIAGNOSTIC CALCULATIONS ==
+    # == 5. REAL-TIME PHYSICAL DIAGNOSTIC CALCULATIONS ==
     # ===================================================
 
     # Plasma beta
@@ -815,7 +865,11 @@ def esegui_simulazione(cfg):
         'mean_v': float(np.mean(v)),
         'mean_n': float(np.mean(n_density)),
         'mean_t': float(np.mean(t_temperature)),
-        'mean_comp': float(np.mean(magnetic_compressibility))
+        'mean_comp': float(np.mean(magnetic_compressibility)),
+        'dbm_v0': float(v0_cme),
+        'dbm_w': float(w_bg),
+        'dbm_gamma': float(gamma),
+        'dbm_tt_hours': float(tt_hours)
     }
 
     # Data extraction for download
@@ -824,7 +878,7 @@ def esegui_simulazione(cfg):
     return fig0, fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9, fig10, output_data, master_seed, metrics_dict
 
 # ======================
-# == 5. WEB FRONT-END ==
+# == 6. WEB FRONT-END ==
 # ======================
 
 st.title("🛰 SHIELD E2E Mission Performance Model")
@@ -909,6 +963,22 @@ if st.button("Run simulation", type="primary"):
             with tab_cme_det:
                 st.pyplot(f7)
                 st.caption(f"Magnetic helicity-based detection at SHIELD of the simulated Coronal Mass Ejection (CME)")
+
+            with tab_DBM_TT_pred:
+                if metrics['dbm_tt_hours'] > 0 and not np.isnan(metrics['dbm_tt_hours']):
+                    st.markdown("### Drag-Based Model (DBM) Forecast")
+                    st.write("Kinematic propagation of the CME from the SHIELD probe to Earth calculated solving the non-linear aerodynamic drag equation")
+
+                    st.markdown("---")
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.metric(label="CME initial velocity ($v_{0}$)", value=f"{metrics['dbm_v0']:.1f} km/s")
+                    c2.metric(label="Background solar wind speed ($w$)", value=f"{metrics['dbm_w']:.1f} km/s")
+                    c3.metric(label="Drag parameter ($\gamma$)", value=f"{metrics['dbm_gamma']:.2e} km⁻¹")
+
+                    tt_days = metrics['dbm_tt_hours'] / 24.0
+                    c4.metric(label="DBM-based predicted transit rime", value=f"{metrics['dbm_tt_hours']:.1f} h", delta=f"{tt_days:.1f} days", delta_color="off")
+                else:
+                    st.info("💡 No CME was simulated in the current run")
 
         # Creating the button to download the txt file
         buffer = io.StringIO()
