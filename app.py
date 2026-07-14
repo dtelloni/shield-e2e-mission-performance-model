@@ -15,7 +15,7 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # ===============================
 
 def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, full_scale_range, seed):
-    """Physical and acquisition limits of the sensor relative to ideal data"""
+    """Physical and acquisition limits of the sensor"""
     # 1. Low-pass filter (bandwidth limitation)
     nyquist = 0.5 / dt
     if 0 < cutoff_hz < nyquist:
@@ -28,7 +28,7 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
     rng = np.random.RandomState(seed)
     data_noisy = data_filtered + rng.normal(0, noise_sigma, len(data))
 
-    # 3. Analog-to-Digital (ADS) quantization
+    # 3. Analog-to-Digital Converter (ADS) quantization
     q_step = (2 * full_scale_range) / (2**adc_bits)
 
     # 4. Saturation at the sensor physical limits (phased digitization)
@@ -38,28 +38,27 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
     return data_acquired
 
 def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_esp, decay_hours):
-    """
-    Genera il profilo fisico di flusso di un evento SEP per un dato canale di energia.
-    """
+    """Physical flux profile of a SEP event for a given energy channel"""
     time_h = t_array * dt / 3600.0
     flux = np.ones_like(t_array) * f_bg
-    
+
     if cme_launch_idx > 0:
         t_launch_h = cme_launch_idx * dt / 3600.0
         t_arrival_h = t_launch_h + delay_hours
-        
-        # 1. Prompt Peak (Accelerazione al brillamento)
-        # Crescita rapida e decadimento esponenziale
+
+        # 1. Prompt Peak (flare acceleration)
+        # Fast rise and exponential decay
         for i, t in enumerate(time_h):
             if t >= t_arrival_h:
                 flux[i] += f_prompt * np.exp(-(t - t_arrival_h) / decay_hours)
-                
-        # 2. ESP Peak (Accelerazione locale allo shock)
+
+        # 2. Energetic Storm Particle (ESP) peak (local shock acceleration)
         if shock_idx > 0:
             t_shock_h = shock_idx * dt / 3600.0
-            esp_width_h = 2.0  # Larghezza tipica del picco ESP
+			# Typical width of the ESP peak
+            esp_width_h = 2.0
             flux += f_esp * np.exp(-np.abs(time_h - t_shock_h) / esp_width_h)
-            
+
     return flux
 
 def apply_epd_hardware(ideal_flux, dt, geometric_factor, dead_time_sec, seed):
