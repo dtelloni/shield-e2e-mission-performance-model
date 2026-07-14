@@ -38,7 +38,7 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
     return data_acquired
 
 def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_esp, decay_hours):
-    """Physical flux profile of a SEP event for a given energy channel"""
+    """Physical flux profile of a Solar Energetic Particle (SEP) event for a given energy channel"""
     time_h = t_array * dt / 3600.0
     flux = np.ones_like(t_array) * f_bg
 
@@ -52,39 +52,33 @@ def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_
             if t >= t_arrival_h:
                 flux[i] += f_prompt * np.exp(-(t - t_arrival_h) / decay_hours)
 
-        # 2. Energetic Storm Particle (ESP) peak (local shock acceleration)
+        # 2. SEP peak (local shock acceleration)
         if shock_idx > 0:
             t_shock_h = shock_idx * dt / 3600.0
-			# Typical width of the ESP peak
+			# Typical width of the SEP peak
             esp_width_h = 2.0
             flux += f_esp * np.exp(-np.abs(time_h - t_shock_h) / esp_width_h)
 
     return flux
 
 def apply_epd_hardware(ideal_flux, dt, geometric_factor, dead_time_sec, seed):
-    """
-    Applica i limiti hardware di un rivelatore di particelle (Poisson noise + Dead time).
-    """
+    """Hardware limits of the particle detector (Poisson noise and dead time)"""
     rng = np.random.RandomState(seed)
-    
-    # 1. Flusso ideale -> Conteggi attesi (Expected counts)
+
+    # 1. Ideal flux -> Expected counts
     expected_counts = ideal_flux * geometric_factor * dt
-    
-    # 2. Rumore quantico di rilevazione (Poisson distribution)
-    # Poisson richiede valori interi positivi
+
+    # 2. Detection quantum noise (Poisson distribution)
     expected_counts = np.clip(expected_counts, a_min=0, a_max=None)
     measured_counts = rng.poisson(expected_counts)
-    
-    # 3. Saturazione da Tempo Morto (Paralyzable model)
-    # Tasso di conteggio (Counts per second)
+
+    # 3. Dead-time saturation (Paralyzable model)
     true_rate = measured_counts / dt
-    
-    # Equazione del tempo morto paralizzabile: R_obs = R_true * exp(-R_true * tau)
     obs_rate = true_rate * np.exp(-true_rate * dead_time_sec)
-    
-    # 4. Riconversione in flusso misurato
+
+    # 4. Conversion to measured flux
     acquired_flux = obs_rate / geometric_factor
-    
+
     return acquired_flux
 
 def generate_p_model(n_points, p, seed):
@@ -137,7 +131,8 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
 
     comp_time = np.real(np.fft.ifft(fft_shaped))
     comp_time = comp_time * (np.sqrt(variance) / np.std(comp_time))
-    return comp_time - np.mean(comp_time)
+
+	return comp_time - np.mean(comp_time)
 
 # =======================
 # == 2. USER INTERFACE ==
@@ -147,7 +142,7 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
 app_page = st.sidebar.radio("📌 Navigation", ["Simulator", "Help & Documentation"])
 st.sidebar.markdown("---")
 
-# Help Page
+# Help page
 if app_page == "Help & Documentation":
     st.title("📖 Help & Documentation")
     st.info("Documentation goes here...")
@@ -156,7 +151,7 @@ if app_page == "Help & Documentation":
 st.sidebar.title("🌀 MHD Parameters")
 st.sidebar.markdown("---")
 
-# Main Switches (Flags)
+# Main switches (flags)
 include_shock = st.sidebar.radio("Include CIR shock (slow -> fast)?", ['y', 'n'], horizontal=True, help="Simulates a Corotating Interaction Region (CIR) created by the impact of a fast solar wind stream interacting with a slow one")
 wind_type = 'f'
 if include_shock == 'n':
@@ -167,7 +162,7 @@ include_hcs = st.sidebar.radio("Include HCS crossing?", ['y', 'n'], horizontal=T
 
 st.sidebar.markdown("---")
 
-# Expander: Global and Simulation Parameters
+# Expander: global and simulation parameters
 with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
     n_points = st.selectbox("Time series # points", [2048, 4096, 8192, 16384, 32768], index=2, help="Total number of simulation points (must be a power of 2 to optimize the FFT algorithm)")
     dt = st.number_input("Sampling time [s]", value=60.0, help="Temporal resolution (sampling time) of the simulated data in seconds")
@@ -179,13 +174,13 @@ with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
     if use_fixed_seed == 'y':
         fixed_seed_value = st.number_input("Master seed value", value=0, step=1, help="Integer value of the master seed")
 
-# Expander: Spacecraft Orbital Parameters
+# Expander: spacecraft orbital parameters
 with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
     r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01, help="Heliocentric distance of the probe from the Sun in Astronomical Units")
     lambda_probe_deg = st.number_input("Probe longitude [deg]", value=0.0, help="Heliographic longitude of the probe in the ecliptic plane")
     phi_probe_deg = st.number_input("Probe latitude [deg]", value=0.0, help="Heliographic latitude of the probe")
 
-# Expander: Background Solar Wind
+# Expander: background solar wind
 with st.sidebar.expander("💨 Background solar wind", expanded=False):
     v_fast_target = st.slider("Fast wind bulk speed [km/s]", 500.0, 1000.0, 800.0, step=10.0, help="Average bulk speed of the fast solar wind stream")
     v_slow_target = st.slider("Slow wind bulk speed [km/s]", 300.0, 500.0, 400.0, step=10.0, help="Average bulk speed of the slow solar wind stream")
@@ -205,12 +200,12 @@ with st.sidebar.expander("💨 Background solar wind", expanded=False):
     mag_comp_fast = st.slider("Fast wind magnetic compressibility", 0.0, 1.0, 0.1, step=0.05, help="Magnetic compressibility in the fast solar wind stream (low values indicate primarily 2D turbulence)")
     mag_comp_slow = st.slider("Slow wind magnetic compressibility", 0.0, 1.0, 0.8, step=0.05, help="Magnetic compressibility in the slow solar wind stream (values close to 1 indicate primarily slab turbulence)")
 
-# Expander: CIR Shock Dynamics
+# Expander: CIR shock dynamics
 with st.sidebar.expander("⚡ Corotating Interaction Region (CIR)", expanded=False):
     shock_width_pts = st.number_input("Stream transition width [# points]", value=360.0, help="Extent in points of the velocity transition from slow to fast wind")
     compression_ratio_shock = st.number_input("CIR shock compression ratio", value=2.5, help="Amplification factor for density and magnetic field across the CIR shock wave")
 
-# Expander: CME Dynamics
+# Expander: CME dynamics
 with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
     fr_amp_max = st.number_input("Maximum amplitude of the CME magnetic field [nT]", value=5.0, help="Magnetic field strength at the center of the CME")
     fr_dur_max_h = st.number_input("CME maximum duration [h]", value=15.0, help="Total transit duration if the CME is crossed perfectly along its center")
@@ -239,29 +234,29 @@ with st.sidebar.expander("💥 Coronal Mass Ejection (CME)", expanded=False):
     phi_cme_deg = st.number_input("CME latitude (w/r the Sun-Earth direction) [deg]", value=3.0, help="Latitudinal propagation direction of the CME with respect to the Sun-Earth axis")
     half_width_cme_deg = st.number_input("CME width [deg]", value=30.0, help="Angular half-width of the CME (used to calculate the impact parameter with the spacecraft)")
 
-# Expander: HCS Dynamics
+# Expander: HCS dynamics
 with st.sidebar.expander("〰️ Heliospheric Current Sheet (HCS)", expanded=False):
     hcs_width_pts = st.number_input("HCS transition width [# points]", value=30.0, help="Number of points over which the magnetic field rotation and polarity inversion occur")
     hps_density_peak = st.number_input("Heliospheric Plasma Sheet (HPS) density peak [cm⁻³]", value=15.0, help="Maximum plasma density peak that typically characteristic of HPS")
     hps_temp_dip = st.slider("HPS temperature dip (fraction)", 0.1, 0.9, 0.5, help="Temperature reduction at the center of the HPS corresponding to the density increase (for pressure balance)")
 
-# Expander: Energetic Particle Detector (EPD)
-with st.sidebar.expander("☄️ Energetic Particle Detector (EPD)", expanded=False):
+# Expander: SEP profile
+with st.sidebar.expander("☄️ Solar Energetic Particle (SEP)", expanded=False):
     st.markdown("**Particle propagation**")
     epd_turb = st.slider("SEP turbulence variance", 0.0, 2.0, 0.4, step=0.1, help="Level of log-normal turbulent modulation (pitch-angle scattering) applied to the physical flux")
 
-    st.markdown("**High Energy (HE) Channel (e.g., >50 MeV)**")
-    epd_he_beta = st.number_input("HE Particle speed [fraction of c]", value=0.30, step=0.05, help="Velocità delle particelle veloci rispetto alla velocità della luce")
-    epd_he_bg = st.number_input("HE Background flux", value=0.1, help="Flusso di background galattico (GCR)")
-    epd_he_peak = st.number_input("HE Prompt peak flux", value=1e3, format="%.1e")
-    
-    st.markdown("**Low Energy (LE) Channel (e.g., >10 MeV)**")
-    epd_le_beta = st.number_input("LE Particle speed [fraction of c]", value=0.05, step=0.01, help="Velocità minore, genera il ritardo cinematico (velocity dispersion)")
-    epd_le_bg = st.number_input("LE Background flux", value=1.0)
-    epd_le_peak = st.number_input("LE Prompt peak flux", value=1e4, format="%.1e")
-    epd_le_esp = st.number_input("LE ESP peak flux (at shock)", value=5e3, format="%.1e", help="Picco locale accelerato dall'onda d'urto della CME")
+    st.markdown("**High Energy (HE) channel (e.g., >50 MeV)**")
+    epd_he_beta = st.number_input("HE particle speed [fraction of c]", value=0.30, step=0.05, help="High-energy particle speed as a fraction of the speed of light")
+    epd_he_bg = st.number_input("HE background flux", value=0.1, help="Baseline flux for high-energy particles")
+    epd_he_peak = st.number_input("HE prompt peak flux", value=1e3, format="%.1e", help="Maximum intensity of the highly energetic prompt peak")
 
-# Expander: Instruments Specifications
+    st.markdown("**Low Energy (LE) channel (e.g., >10 MeV)**")
+    epd_le_beta = st.number_input("LE particle speed [fraction of c]", value=0.05, step=0.01, help="Low-energy particle speed as a fraction of the speed of light")
+    epd_le_bg = st.number_input("LE background flux", value=1.0, help="Baseline flux for low-energy particles")
+    epd_le_peak = st.number_input("LE prompt peak flux", value=1e4, format="%.1e", help="Maximum intensity of the low-energy prompt peak")
+    epd_le_esp = st.number_input("LE SEP peak flux (at shock)", value=5e3, format="%.1e", help="Local flux peak accelerated by the CME-driven shock wave")
+
+# Expander: instruments specifications
 with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
     st.markdown("**Magnetometer**")
     mag_adc = st.slider("ADC resolution [bits]", 8, 24, 16, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
@@ -270,20 +265,20 @@ with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
     mag_fsr = st.number_input("Full scale range [nT]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
 
     st.markdown("**Solar wind plasma sensor**")
-    swp_adc = st.slider("ADC resolution [bits]", 8, 24, 12, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
-    swp_cutoff = st.number_input("Cutoff frequency [Hz]", value=0.5, help="Cutoff frequency of the low-pass anti-aliasing filter")
-    swp_noise_v = st.number_input("Noise velocity [km/s]", value=2.0, help="Intrinsic noise level of the electronics (1-sigma)")
-    swp_noise_n = st.number_input("Density noise [cm⁻³]", value=0.5, help="Intrinsic noise level of the electronics (1-sigma)")
-    swp_noise_t = st.number_input("Temperature noise [K]", value=10000.0, help="Intrinsic noise level of the electronics (1-sigma)")
-    swp_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
-    swp_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
-    swp_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
+    swa_adc = st.slider("ADC resolution [bits]", 8, 24, 12, step=2, help="Analog-to-digital converter resolution (e.g., 16-bit)")
+    swa_cutoff = st.number_input("Cutoff frequency [Hz]", value=0.5, help="Cutoff frequency of the low-pass anti-aliasing filter")
+    swa_noise_v = st.number_input("Noise velocity [km/s]", value=2.0, help="Intrinsic noise level of the electronics (1-sigma)")
+    swa_noise_n = st.number_input("Density noise [cm⁻³]", value=0.5, help="Intrinsic noise level of the electronics (1-sigma)")
+    swa_noise_t = st.number_input("Temperature noise [K]", value=10000.0, help="Intrinsic noise level of the electronics (1-sigma)")
+    swa_fsr_v = st.number_input("Full scale range (velocity) [km/s]", value=2000.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+    swa_fsr_n = st.number_input("Full scale range (density) [cm⁻³]", value=200.0, help="Full scale of the sensor (maximum measurable range in +/-)")
+    swa_fsr_t = st.number_input("Full scale range (temperature) [K]", value=2.0e6, format="%.1e", help="Full scale of the sensor (maximum measurable range in +/-)")
 
-    st.markdown("**Instrument parameters**")
-    epd_gf = st.number_input("Geometric factor [cm² sr]", value=1.5, help="Fattore geometrico che converte il flusso fisico in conteggi al secondo")
-    epd_deadtime = st.number_input("Dead time [μs]", value=10.0, help="Tempo morto dell'elettronica (causa saturazione ad alti flussi)") * 1e-6
+    st.markdown("**Energetic particle detector**")
+    epd_gf = st.number_input("Geometric factor [cm² sr]", value=1.5, help="Geometric factor that converts the physical flux into counts per second")
+    epd_deadtime = st.number_input("Dead time [μs]", value=10.0, help="Electronics dead time (causes saturation at high flux levels)") * 1e-6
 
-# Expander: Telemetry Gaps
+# Expander: Telemetry gaps
 with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
     nan_percentage = st.slider("Random telemetry losses [%]", 0.0, 20.0, 2.0, step=0.5, help="Percentage of individually lost data packets converted to NaN in the downlink")
     num_holes = st.number_input("Number of continuous data gaps", min_value=0, max_value=50, value=3, help="Number of prolonged telemetry blackouts (continuous gaps) inserted randomly")
@@ -314,14 +309,13 @@ cfg = {
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
     'epd': {
         'he_beta': epd_he_beta, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak,
-        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp,
-        'turb_variance': epd_turb  # <--- AGGIUNGI QUESTA CHIAVE
+        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp, 'turb_variance': epd_turb
     },
     'instruments': {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
-        'swp_adc': swp_adc, 'swp_cutoff': swp_cutoff,
-        'swp_noise_v': swp_noise_v, 'swp_noise_n': swp_noise_n, 'swp_noise_t': swp_noise_t,
-        'swp_fsr_v': swp_fsr_v, 'swp_fsr_n': swp_fsr_n, 'swp_fsr_t': swp_fsr_t,
+        'swa_adc': swa_adc, 'swa_cutoff': swa_cutoff,
+        'swa_noise_v': swa_noise_v, 'swa_noise_n': swa_noise_n, 'swa_noise_t': swa_noise_t,
+        'swa_fsr_v': swa_fsr_v, 'swa_fsr_n': swa_fsr_n, 'swa_fsr_t': swa_fsr_t,
 		'epd_gf': epd_gf, 'epd_deadtime': epd_deadtime
     },
     'telemetry': {'nan_percentage': nan_percentage, 'num_holes': num_holes, 'hole_width_pts': hole_width_pts}
@@ -596,15 +590,15 @@ def esegui_simulazione(cfg):
     b_acq = np.sqrt(bx_acq**2 + by_acq**2 + bz_acq**2)
 
     # Solar wind plasma sensor
-    vx_acq = apply_sensor_transfer_function(vx, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 32)
-    vy_acq = apply_sensor_transfer_function(vy, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 33)
-    vz_acq = apply_sensor_transfer_function(vz, dt, inst['swp_cutoff'], inst['swp_noise_v'], inst['swp_adc'], inst['swp_fsr_v'], master_seed + 34)
+    vx_acq = apply_sensor_transfer_function(vx, dt, inst['swa_cutoff'], inst['swa_noise_v'], inst['swa_adc'], inst['swa_fsr_v'], master_seed + 32)
+    vy_acq = apply_sensor_transfer_function(vy, dt, inst['swa_cutoff'], inst['swa_noise_v'], inst['swa_adc'], inst['swa_fsr_v'], master_seed + 33)
+    vz_acq = apply_sensor_transfer_function(vz, dt, inst['swa_cutoff'], inst['swa_noise_v'], inst['swa_adc'], inst['swa_fsr_v'], master_seed + 34)
     v_acq = np.sqrt(vx_acq**2 + vy_acq**2 + vz_acq**2)
 
-    n_acq = apply_sensor_transfer_function(n_density, dt, inst['swp_cutoff'], inst['swp_noise_n'], inst['swp_adc'], inst['swp_fsr_n'], master_seed + 35)
+    n_acq = apply_sensor_transfer_function(n_density, dt, inst['swa_cutoff'], inst['swa_noise_n'], inst['swa_adc'], inst['swa_fsr_n'], master_seed + 35)
     n_acq = np.clip(n_acq, a_min=0.1, a_max=None)
 
-    t_acq = apply_sensor_transfer_function(t_temperature, dt, inst['swp_cutoff'], inst['swp_noise_t'], inst['swp_adc'], inst['swp_fsr_t'], master_seed + 36)
+    t_acq = apply_sensor_transfer_function(t_temperature, dt, inst['swa_cutoff'], inst['swa_noise_t'], inst['swa_adc'], inst['swa_fsr_t'], master_seed + 36)
     t_acq = np.clip(t_acq, a_min=1000.0, a_max=None)
 
 	# ===================================================
