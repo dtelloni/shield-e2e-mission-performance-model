@@ -132,7 +132,7 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
     comp_time = np.real(np.fft.ifft(fft_shaped))
     comp_time = comp_time * (np.sqrt(variance) / np.std(comp_time))
 
-	return comp_time - np.mean(comp_time)
+    return comp_time - np.mean(comp_time)
 
 # =======================
 # == 2. USER INTERFACE ==
