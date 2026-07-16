@@ -216,8 +216,8 @@ with st.sidebar.expander("⚙️ Simulation setup", expanded=False):
 # Expander: spacecraft orbital parameters
 with st.sidebar.expander("🛰 SHIELD orbital parameters", expanded=False):
     r_au = st.number_input("Probe distance from Sun [au]", value=0.84, step=0.01, help="Heliocentric distance of the probe from the Sun in Astronomical Units")
-    lambda_probe_deg = st.number_input("Probe longitude [deg]", value=0.0, help="Heliographic longitude of the probe in the ecliptic plane")
-    phi_probe_deg = st.number_input("Probe latitude [deg]", value=0.0, help="Heliographic latitude of the probe")
+    phi_probe_deg = st.number_input("Probe longitude [deg]", value=0.0, help="Heliographic longitude of the probe in the ecliptic plane")
+    lambda_probe_deg = st.number_input("Probe latitude [deg]", value=0.0, help="Heliographic latitude of the probe with respect to the Sun-Earth axis")
 
 # Expander: background solar wind
 with st.sidebar.expander("💨 Background solar wind", expanded=False):
@@ -325,20 +325,19 @@ with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
 
 # Dynamic Dictionary
 cfg = {
-    'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break, 'use_fixed_seed': use_fixed_seed, 'fixed_seed_value': fixed_seed_value},
-    'probe': {'r_au': r_au, 'lambda_probe_deg': lambda_probe_deg, 'phi_probe_deg': phi_probe_deg,},
     'flags': {'include_shock': include_shock, 'wind_type': wind_type, 'flux_rope': flux_rope, 'include_hcs': include_hcs},
+	'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break, 'use_fixed_seed': use_fixed_seed, 'fixed_seed_value': fixed_seed_value},
+    'probe': {'r_au': r_au, 'phi_probe_deg': phi_probe_deg, 'lambda_probe_deg': lambda_probe_deg},
     'background': {
-        'v_fast_target': v_fast_target, 'v_slow_target': v_slow_target, 'n_fast_target': n_fast_target, 'n_slow_target': n_slow_target,
-        'var_n_tot': var_n_tot, 'r_fast': r_fast, 'r_slow': r_slow, 't_fast_target': t_fast_target, 't_slow_target': t_slow_target,
-        'var_t_tot': var_t_tot, 'mag_comp_fast': mag_comp_fast, 'mag_comp_slow': mag_comp_slow, 'var_b_tot': var_b_tot, 'var_v_tot': var_v_tot,
-        'b0_mag': b0_mag, 'omega_sun': 2.7e-6
+        'v_fast_target': v_fast_target, 'v_slow_target': v_slow_target, 'n_fast_target': n_fast_target, 'n_slow_target': n_slow_target, 't_fast_target': t_fast_target, 't_slow_target': t_slow_target,
+        'b0_mag': b0_mag, 'var_b_tot': var_b_tot, 'var_v_tot': var_v_tot, 'var_n_tot': var_n_tot, 'var_t_tot': var_t_tot,
+        'r_fast': r_fast, 'r_slow': r_slow, 'mag_comp_fast': mag_comp_fast, 'mag_comp_slow': mag_comp_slow, 'omega_sun': 2.7e-6
     },
     'cir_shock': {'shock_width_pts': shock_width_pts, 'compression_ratio_shock': compression_ratio_shock},
     'cme': {
         'fr_amp_max': fr_amp_max, 'fr_dur_max_h': fr_dur_max_h, 'fr_expansion_speed': fr_expansion_speed, 'cme_v_jump_scale': cme_v_jump_scale,
         'cme_sheath_v_perp_scale': cme_sheath_v_perp_scale, 'cme_sheath_v_par_scale': cme_sheath_v_par_scale,
-        'fr_density_dip': fr_density_dip, 'cme_sheath_n_scale': cme_sheath_n_scale, 'fr_temp_dip': fr_temp_dip,
+        'cme_sheath_n_scale': cme_sheath_n_scale, 'fr_temp_dip': fr_temp_dip,
         'cme_sheath_t_scale': cme_sheath_t_scale, 'cme_sheath_t_fluct_scale': cme_sheath_t_fluct_scale,
         'lambda_cme_deg': lambda_cme_deg, 'phi_cme_deg': phi_cme_deg,
         'half_width_cme_deg': half_width_cme_deg, 'theta_fr_deg': theta_fr_deg, 'phi_fr_deg': phi_fr_deg, 'asymmetry_factor': asymmetry_factor,
