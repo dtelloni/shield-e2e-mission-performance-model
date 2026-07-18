@@ -216,7 +216,7 @@ cfg = {
         'cme_sheath_t_scale': cme_sheath_t_scale, 'cme_sheath_t_fluct_scale': cme_sheath_t_fluct_scale,
         'lambda_cme_deg': lambda_cme_deg, 'phi_cme_deg': phi_cme_deg, 'half_width_cme_deg': half_width_cme_deg, 'flattening_n': flattening_n,
         'theta_fr_deg': theta_fr_deg, 'phi_fr_deg': phi_fr_deg, 'gap_shock_cme_hours': gap_shock_cme_hours, 'shock_cme_width_pts': shock_cme_width_pts,
-        'cme_shock_efficiency': cme_shock_efficiency
+        'cme_shock_efficiency': cme_shock_efficiency, 'asymmetry_factor': 1.0
     },
     'hcs': {'hcs_width_pts': hcs_width_pts, 'hps_density_peak': hps_density_peak, 'hps_temp_dip': hps_temp_dip},
     'epd': {'he_beta': epd_he_beta, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak, 'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_esp': epd_le_esp, 'turb_variance': epd_turb},
