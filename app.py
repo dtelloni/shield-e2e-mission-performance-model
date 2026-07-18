@@ -924,7 +924,11 @@ if st.button("Run constellation simulation", type="primary"):
 
         with tab_main_4:
             tab_cme_det, tab_DBM_TT_pred = st.tabs(["CME detection (Anchor Probe)", "DBM-based prediction of CME transit time"])
+            
             with tab_cme_det:
+                # Add this line to define target_probe in the global scope!
+                target_probe = anchor_idx if anchor_idx != -1 else 0 
+                
                 st.write(f"Magnetic helicity-based detection at Target Probe {target_probe + 1}")
                 log_scales_h = np.log2(scale_h)
                 levels = 50
