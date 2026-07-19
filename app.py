@@ -357,9 +357,10 @@ cfg = {
     },
     'cir_shock': {'shock_width_pts': shock_width_pts, 'compression_ratio_shock': compression_ratio_shock},
     'cme': {
-        'fr_amp_max': fr_amp_max, 'fr_dur_max_h': fr_dur_max_h, 'fr_expansion_speed': fr_expansion_speed, 'cme_v_jump_scale': cme_v_jump_scale,
+        'fr_amp_max': fr_amp_max, 'fr_dur_max_h': fr_dur_max_h, 'fr_expansion_speed': fr_expansion_speed, 'fr_density_dip': fr_density_dip, 'fr_temp_dip': fr_temp_dip,
+        'cme_v_jump_scale': cme_v_jump_scale,
         'cme_sheath_v_perp_scale': cme_sheath_v_perp_scale, 'cme_sheath_v_par_scale': cme_sheath_v_par_scale,
-        'cme_sheath_n_scale': cme_sheath_n_scale, 'fr_temp_dip': fr_temp_dip,
+        'cme_sheath_n_scale': cme_sheath_n_scale,
         'cme_sheath_t_scale': cme_sheath_t_scale, 'cme_sheath_t_fluct_scale': cme_sheath_t_fluct_scale,
         'lambda_cme_deg': lambda_cme_deg, 'phi_cme_deg': phi_cme_deg,
         'half_width_cme_deg': half_width_cme_deg, 'theta_fr_deg': theta_fr_deg, 'phi_fr_deg': phi_fr_deg, 'asymmetry_factor': asymmetry_factor,
