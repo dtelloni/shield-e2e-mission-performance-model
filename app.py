@@ -14,40 +14,7 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # == 1. LOGIN ==
 # ==============
 
-def check_password():
 
-    def password_entered():
-        username = "dtelloni"
-        password = "_E2E_Slrrbtr_"
-
-        if st.session_state["username"] == username and st.session_state["password"] == password:
-            st.session_state["password_correct"] = True
-
-            del st.session_state["password"]
-            del st.session_state["username"]
-        else:
-            st.session_state["password_correct"] = False
-
-    if "password_correct" not in st.session_state:
-        st.title("🔒 Restricted access")
-        st.text_input("Username", key="username")
-        st.text_input("Password", type="password", key="password")
-        st.button("Log in", on_click=password_entered)
-        return False
-
-    elif not st.session_state["password_correct"]:
-        st.title("🔒 Restricted access")
-        st.text_input("Username", key="username")
-        st.text_input("Password", type="password", key="password")
-        st.button("Accedi", on_click=password_entered)
-        st.error("⛔️ Incorrect username or password")
-        return False
-
-    else:
-        return True
-
-if not check_password():
-    st.stop()
 
 # ===============================
 # == 2. MATHEMATICAL FUNCTIONS ==
@@ -202,10 +169,11 @@ if app_page == "Help & Documentation":
     st.info("Documentation goes here...")
     st.stop()
 
+# Selector: constellation dynamics
 st.sidebar.title("🪐 Constellation dynamics")
 sim_day = st.sidebar.slider("Mission day (orbit position)", 0, int(len(orbit_data)-1), 0, help=f"Selects the exact orbital geometry of the {num_probes}-probe constellation for this run")
 r_probes = [orbit_data[sim_day, 1 + 2*i] for i in range(num_probes)]
-lon_probes = [orbit_data[sim_day, 2 + 2*i] for i in range(num_probes)]
+lambda_probes = [orbit_data[sim_day, 2 + 2*i] for i in range(num_probes)]
 
 st.sidebar.markdown("---")
 
@@ -347,6 +315,7 @@ with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
 
 # Dynamic Dictionary
 cfg = {
+    'probes': {'r_au': r_probes, 'lambda_deg': lambda_probes, 'phi_deg': [0.0]*num_probes},
     'flags': {'include_shock': include_shock, 'wind_type': wind_type, 'flux_rope': flux_rope, 'include_hcs': include_hcs},
 	'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break, 'use_fixed_seed': use_fixed_seed, 'fixed_seed_value': fixed_seed_value},
     'probe': {'r_au': r_au, 'phi_probe_deg': phi_probe_deg, 'lambda_probe_deg': lambda_probe_deg},
@@ -387,10 +356,16 @@ cfg = {
 # =============================
 
 def esegui_simulazione(cfg):
+    prbs = cfg['probes']
     sim = cfg['simulation']
     bg = cfg['background']
     flg = cfg['flags']
     prb = cfg['probe']
+
+    for i in range(num_probes):
+        lat_p = np.radians(prbs['lambda_deg'][i])
+        long_p = np.radians(prbs['phi_deg'][i])
+        r_p_km = prbs['r_au'][i] * au_to_km
 
     n_points = sim['n_points']
     dt = sim['dt']
@@ -933,37 +908,26 @@ def esegui_simulazione(cfg):
     plt.tight_layout()
 
     fig6, ax6 = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
-
-    r_probe = prb['r_au']
-    lambda_probe = np.radians(prb['lambda_probe_deg']) if 'cme_cfg' in locals() else 0.0
-    theta_orbit = np.linspace(0, 2*np.pi, 200)
-
     ax6.set_theta_zero_location('E')
-    ax6.set_theta_direction(1)
-    ax6.plot(0, 0, 'yo', markersize=10, markeredgecolor='orange', markeredgewidth=2, label='Sun')
-    ax6.plot(theta_orbit, np.ones_like(theta_orbit)*r_probe, 'k--', alpha=0.3)
-    ax6.plot(lambda_probe, r_probe, 'bo', markersize=10, label=f'SHIELD ({r_probe} au)')
+
+    ax6.plot(0, 0, 'yo', markersize=15, label='Sun')
+    ax6.plot(0, 1, 'go', markersize=10, label='Earth')
+    for i in range(num_probes):
+        ax6.plot(np.radians(lat_p[i]), r_p[i], marker='o', color=colors[i], markersize=6, label=f"P{i+1}")
 
     if flg['flux_rope'].lower() == 'y':
         cme_cfg = cfg['cme']
         lambda_cme = np.radians(cme_cfg['lambda_cme_deg'])
         half_width = np.radians(cme_cfg['half_width_cme_deg'])
+        theta_cme = np.linspace(lambda_cme - half_width, lambda_cme + half_width, 50)
 
-        r_cme_front = r_probe * 1.10
-        r_shock_front = r_probe * 1.25
+        ax6.fill_between(theta_cme, 0, 1.3, color='red', alpha=0.2, label='CME')
+        ax6.plot([lambda_cme, lambda_cme], [0, 1.3], 'r--', label='CME Axis')
 
-        theta_cme = np.linspace(lambda_cme - half_width, lambda_cme + half_width, 100)
-        ax6.fill_between(theta_cme, 0, np.ones_like(theta_cme) * r_cme_front, color='red', alpha=0.25, label='CME')
-
-        ax6.plot([lambda_cme, lambda_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME Axis')
-
-        theta_shock = np.linspace(lambda_cme - half_width, lambda_cme + half_width, 100)
-        ax6.plot(theta_shock, np.ones_like(theta_shock) * r_shock_front, 'r--', linewidth=2, label='Shock front')
-
-    ax6.set_ylim(0, r_probe * 1.4)
+    ax6.set_ylim(0, 1.3)
     ax6.set_yticks([0.5, 1.0])
     ax6.set_yticklabels(['0.5 au', '1.0 au'])
-    ax6.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False)
+    ax6.legend(loc='lower center', bbox_to_anchor=(0.5, -0.2), ncol=4)
     fig6.subplots_adjust(bottom=0.25)
     fig6.suptitle('2D diagram of the CME impact on the ecliptic plane')
     plt.tight_layout()
