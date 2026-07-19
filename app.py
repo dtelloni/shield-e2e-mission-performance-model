@@ -315,7 +315,7 @@ with st.sidebar.expander("📡 Telemetry & downlink gaps", expanded=False):
 
 # Dynamic Dictionary
 cfg = {
-    'probes': {'r_au': r_probes, 'lambda_deg': lambda_probes, 'phi_deg': [0.0]*num_probes},
+    'probes': {'r_au': r_probes, 'lambda_deg': lambda_probes, 'phi_deg': [0.0]*num_probes, au_to_km: 1.495978707e8},
     'flags': {'include_shock': include_shock, 'wind_type': wind_type, 'flux_rope': flux_rope, 'include_hcs': include_hcs},
 	'simulation': {'n_points': n_points, 'dt': dt, 'p_param': p_param, 't_break': t_break, 'use_fixed_seed': use_fixed_seed, 'fixed_seed_value': fixed_seed_value},
     'probe': {'r_au': r_au, 'phi_probe_deg': phi_probe_deg, 'lambda_probe_deg': lambda_probe_deg},
