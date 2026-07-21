@@ -1543,9 +1543,7 @@ if st.button("Run simulation", type="primary"):
         fig_orb.subplots_adjust(bottom=0.25)
         fig_orb.suptitle('2D diagram of the CME impact on the SHIELD constellation in the ecliptic plane')
 
-        col_fig, col_empty = st.columns([1, 1])
-        with col_fig:
-            st.pyplot(fig_orb)
+        st.pyplot(fig_orb, use_container_width=True)
 
         st.markdown("---")
 
