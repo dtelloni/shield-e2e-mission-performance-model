@@ -1016,6 +1016,10 @@ def esegui_simulazione(cfg):
                     t_profile_i[sheath_idx_i] *= shock_cme_profile_i[sheath_idx_i] * cme_cfg['cme_sheath_t_scale']
                     d_t_fluct_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 27).randn(sheath_len_i) * noise_amp_i * float(cme_cfg['cme_sheath_t_fluct_scale'])
 
+        # Solar wind plasma and magnetic field times series at the SHIELD probes
+        n_density_i = np.clip(n_profile_i + d_rho_fluct_i, a_min=0.1, a_max=None)
+        t_temperature_i = np.clip(t_profile_i + d_t_fluct_i, a_min=1000.0, a_max=None)
+
         # Solar Energetic Particles (SEPs) on the SHIELD probes
         epd_cfg = cfg['epd']
         c_km_s = 299792.458
@@ -1074,10 +1078,6 @@ def esegui_simulazione(cfg):
         # Energetic particle detector
         flux_he_acq_i = apply_epd_hardware(flux_he_i, dt, inst['epd_gf'], inst['epd_deadtime'], base_seed_i + 38)
         flux_le_acq_i = apply_epd_hardware(flux_le_i, dt, inst['epd_gf'], inst['epd_deadtime'], base_seed_i + 39)
-
-        # Solar wind plasma and magnetic field times series at the SHIELD probes
-        n_density_i = np.clip(n_profile_i + d_rho_fluct_i, a_min=0.1, a_max=None)
-        t_temperature_i = np.clip(t_profile_i + d_t_fluct_i, a_min=1000.0, a_max=None)
 
         # Telemetry gaps & downling simulation
         gap_mask_i = np.zeros(n_points, dtype=bool)
