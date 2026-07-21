@@ -1537,7 +1537,7 @@ if st.button("Run simulation", type="primary"):
             ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis')
 
         ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
-        ax_orb.set_yticks([0.5, 1.0])
+        ax_orb.set_yticks([0.5, 1.0, 1.5])
         ax_orb.set_yticklabels(['0.5 au', '1.0 au', '1.5 au'])
         ax_orb.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=4, frameon=False)
         fig_orb.subplots_adjust(bottom=0.25)
