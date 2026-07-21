@@ -1085,12 +1085,12 @@ def esegui_simulazione(cfg):
 
         # 1. Random NaNs
         num_nans = int((cfg['telemetry']['nan_percentage'] / 100.0) * n_points)
-        nan_indices_i = rng_gaps.choice(n_points, num_nans, replace=False)
+        nan_indices_i = rng_gaps_i.choice(n_points, num_nans, replace=False)
         gap_mask_i[nan_indices_i] = True
 
         # 2. Continuous gaps
         for _ in range(cfg['telemetry']['num_holes']):
-            hole_start_i = rng_gaps.randint(0, max(1, n_points - cfg['telemetry']['hole_width_pts']))
+            hole_start_i = rng_gaps_i.randint(0, max(1, n_points - cfg['telemetry']['hole_width_pts']))
             gap_mask_i[hole_start_i : hole_start_i + cfg['telemetry']['hole_width_pts']] = True
 
         # Creating "Downlink" time series by inserting NaN values
