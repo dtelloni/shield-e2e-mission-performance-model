@@ -10,9 +10,9 @@ from waveletFunctions import wavelet
 
 st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
 
-# ===========
-# == LOGIN ==
-# ===========
+# ==============
+# == 1. LOGIN ==
+# ==============
 
 def check_password():
 
@@ -50,7 +50,7 @@ if not check_password():
     st.stop()
 
 # ===============================
-# == 1. MATHEMATICAL FUNCTIONS ==
+# == 2. MATHEMATICAL FUNCTIONS ==
 # ===============================
 
 def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, full_scale_range, seed):
@@ -232,7 +232,7 @@ def calculate_magnetic_helicity(by_signal, bz_signal, dt_sec, v_sw_avg_km_s, sma
 
     return hm, scale_avg_hm, scale_h
 
-def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v_sw, n_density, t_temperature, magnetic_compressibility, cme_mask, r_au, wind_type, include_shock, master_seed_i):
+def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v, n_density, t_temperature, magnetic_compressibility, cme_mask, r_au, flux_rope, gamma):
     """Physical metrics for each SHIELD probe, including the DBM for the prediction of the transit time to Earth (1 au)"""
     # 1. Plasma beta
     beta_profile = 3.4689e-5 * (n_density * t_temperature) / (b**2 + 1e-5)
@@ -255,21 +255,9 @@ def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v_sw, n_density, t_temp
     r_measured = np.mean(r_series)
 
     # 3. DBM transit time prediction
-    if np.any(cme_mask):
+    if flux_rope.lower() == 'y' and np.any(cme_mask):
         v0_cme = np.mean(vx[cme_mask])
         w_bg = np.mean(vx[~cme_mask])
-
-        rng_drag = np.random.RandomState(master_seed_i + 3)
-        mean_drag_fast, std_drag_fast = 1.39e-7, 0.45e-7
-        mean_drag_slow, std_drag_slow = 0.67e-7, 0.12e-7
-
-        if include_shock.lower() == 'y':
-            gamma = rng_drag.normal((mean_drag_fast + mean_drag_slow) / 2.0, (std_drag_fast + std_drag_slow) / 2.0)
-        else:
-            if wind_type.lower() == 'fast':
-                gamma = rng_drag.normal(mean_drag_fast, std_drag_fast)
-            else:
-                gamma = rng_drag.normal(mean_drag_slow, std_drag_slow)
 
         r0_km = r_au * 1.496e8
         r_target_km = 1.0 * 1.496e8
@@ -299,7 +287,7 @@ def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v_sw, n_density, t_temp
         'r_measured': float(r_measured),
         'mean_b': float(np.mean(b)),
         'max_b': float(np.max(b)),
-        'mean_v': float(np.mean(v_sw)),
+        'mean_v': float(np.mean(v)),
         'mean_n': float(np.mean(n_density)),
         'mean_t': float(np.mean(t_temperature)),
         'mean_comp': float(np.mean(magnetic_compressibility)) if magnetic_compressibility is not None else np.nan,
@@ -312,7 +300,7 @@ def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v_sw, n_density, t_temp
     return metrics_dict
 
 # =======================
-# == 2. USER INTERFACE ==
+# == 3. USER INTERFACE ==
 # =======================
 
 # Orbital data Loading
@@ -513,10 +501,10 @@ cfg = {
 }
 
 # =============================
-# == 3. COMPUTATIONAL ENGINE ==
+# == 4. COMPUTATIONAL ENGINE ==
 # =============================
 
-def esegui_simulazione(cfg):
+def run_simulation(cfg):
     sim = cfg['simulation']
     bg = cfg['background']
     flg = cfg['flags']
@@ -1230,7 +1218,7 @@ def esegui_simulazione(cfg):
         hm_dl_i, scale_avg_hm_dl_i, _ = calculate_magnetic_helicity(by_interp_i, bz_interp_i, dt, v_sw_avg_dl_i)
 
         # Physical metrics
-        metrics_i = calculate_probe_metrics(dt, n_points, np.sqrt(bx_i**2 + by_i**2 + bz_i**2), bz_i, vx_i, vz_i, np.sqrt(vx_i**2 + vy_i**2 + vz_i**2), n_density_i, t_temperature_i, magnetic_compressibility_i, cme_mask_i, r_au_i, flg['wind_type'], flg['include_shock'], master_seed)
+        metrics_i = calculate_probe_metrics(dt, n_points, np.sqrt(bx_i**2 + by_i**2 + bz_i**2), bz_i, vx_interp_i, vz_i, np.sqrt(vx_i**2 + vy_i**2 + vz_i**2), n_density_i, t_temperature_i, magnetic_compressibility_i, cme_mask_i, r_au_i, flg['flux_rope'], gamma)
 
         # Saving time series
         cme_mask_probes.append(cme_mask_i)
@@ -1501,32 +1489,37 @@ def esegui_simulazione(cfg):
 
 
 # ======================
-# == 6. WEB FRONT-END ==
+# == 5. WEB FRONT-END ==
 # ======================
 
 st.title("🛰 SHIELD E2E Mission Performance Model")
-st.markdown("Questa versione temporanea calcola e mostra unicamente le METRICHE FISICHE di base e il Drag-Based Model della CME per ciascuna sonda della costellazione. I grafici sono temporaneamente disattivati.")
+st.markdown("""
+This *End-to-End* simulator generates high-resolution synthetic time series of the solar wind and main heliospheric transients, such as Coronal Mass Ejections (CMEs), Corotating Interaction Regions (CIRs), Heliospheric Current Sheet (HCS) crossings. It is designed to test the multi-spacecraft SHIELD data acquisition chain, validate instrument requirements, and provide a testing environment for predictive *Space Weather* algorithms.
+""")
 st.markdown("---")
 st.write("Use the sidebar to configure the transients and solar wind plasma properties")
 
 if st.button("Run simulation", type="primary"):
     with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
-        time_h, b_data, v_data, used_seed, metrics_probes = esegui_simulazione(cfg)
+        time_h, b_data, v_data, used_seed, metrics_probes = run_simulation(cfg)
 
-        st.success('Simulation successfully completed! Seed used: ' + str(used_seed))
-        st.markdown("### 📊 Quick-look Physical Parameters (per Probe)")
+        st.success('Simulation successfully completed!')
 
-        # Creiamo un tab per ogni sonda della costellazione
+        # Physical metrics panel (quick-look)
+        st.markdown("### 📊 Quick-look Physical Parameters of the Run")
+
+        # One tab for each SHIELD probe in the constellation
         tabs_list = [f"🛰 Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]}°)" for i in range(num_probes)]
         probe_tabs = st.tabs(tabs_list)
 
         for i, tab in enumerate(probe_tabs):
-            m = metrics_probes[i] # Estraiamo le metriche della i-esima sonda
-            
+            # Metrics for all the SHIELD probes
+            m = metrics_probes[i]
+
             with tab:
-                st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au**")
+                st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au and longitude {lon_probes[i]}°**")
                 col1, col2, col3, col4 = st.columns(4)
-                
+
                 with col1:
                     st.metric(label="Mean plasma beta ⟨β⟩", value=f"{m['mean_beta']:.3f}")
                     st.metric(label="Mean magnetic field intensity ⟨|B|⟩", value=f"{m['mean_b']:.2f} nT")
@@ -1538,25 +1531,27 @@ if st.button("Run simulation", type="primary"):
                     st.metric(label="Mean solar wind plasma density ⟨n⟩", value=f"{m['mean_n']:.2f} cm⁻³")
                 with col4:
                     st.metric(label="Average magnetic compressibility", value=f"{m['mean_comp']:.3f}")
-                    
+
                     t_parts = f"{m['mean_t']:.1e}".split('e')
                     t_base = t_parts[0]
                     t_exp = str(int(t_parts[1])).translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
                     st.metric(label="Mean solar wind plasma temperature ⟨T⟩", value=f"{t_base} × 10{t_exp} K")
 
                 st.markdown("---")
-                
-                # Sezione DBM dedicata per questa sonda specifica
+
+                # DBM transit time prediction for SHIELD probes at <= 1.0 au
                 if m['dbm_tt_hours'] > 0 and not np.isnan(m['dbm_tt_hours']):
-                    st.markdown("#### 🏎️ Drag-Based Model (DBM) Forecast (to 1 au)")
-                    st.write("Kinematic propagation of the CME from THIS probe to Earth.")
+                    st.markdown("### 🏎️ Drag-Based Model (DBM) Forecast (to 1 au)")
+                    st.markdown(f"**Kinematic propagation of the CME from the SHIELD probe to Earth calculated solving the non-linear aerodynamic drag equation**")
+
                     c1, c2, c3, c4 = st.columns(4)
                     c1.metric(label="Local CME initial velocity ($v_{0}$)", value=f"{m['dbm_v0']:.1f} km/s")
-                    c2.metric(label="Local Background speed ($w$)", value=f"{m['dbm_w']:.1f} km/s")
+                    c2.metric(label="Local background solar wind speed ($w$)", value=f"{m['dbm_w']:.1f} km/s")
                     c3.metric(label="Drag parameter ($\gamma$)", value=f"{m['dbm_gamma']:.2e} km⁻¹")
+
                     tt_days = m['dbm_tt_hours'] / 24.0
                     c4.metric(label="Predicted transit time to 1 au", value=f"{m['dbm_tt_hours']:.1f} h", delta=f"{tt_days:.1f} days", delta_color="off")
                 elif m['dbm_tt_hours'] == 0.0:
-                    st.info("💡 Probe is already at or beyond 1 au. DBM forecast towards Earth is not applicable.")
+                    st.info("💡 Probe at or beyond 1 au. DBM forecast towards Earth not applicable")
                 else:
-                    st.info("💡 No CME was detected crossing this probe in the current run.")
+                    st.info("💡 No CME was detected crossing this probe in the current run")
