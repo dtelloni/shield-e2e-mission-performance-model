@@ -1508,21 +1508,21 @@ if st.button("Run simulation", type="primary"):
         # Multi-spacecraft orbital diagram
         st.markdown("### 🪐 SHIELD constellation overview")
 
-        fig_orb, ax_orb = plt.subplots(figsize=(8, 8), subplot_kw={'projection': 'polar'})
+        fig_orb, ax_orb = plt.subplots(figsize=(15, 15), subplot_kw={'projection': 'polar'})
         ax_orb.set_theta_zero_location('E')
         ax_orb.set_theta_direction(1) # Counterclockwise
 
         # Sun and Earth's orbit (reference)
-        ax_orb.plot(0, 0, 'yo', markersize=15, markeredgecolor='yellow', markeredgewidth=2, label='Sun')
+        ax_orb.plot(0, 0, 'yo', markersize=15, color='yellow', label='Sun')
         theta_orbit = np.linspace(0, 2*np.pi, 200)
         ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
-        ax_orb.plot(0, 1.0, 'go', markersize=10, markeredgecolor='blue', markeredgewidth=2, label='Earth')
+        ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
         # Individual probes in the SHIELD constellation
         colors = ['green', 'cyan', 'magenta', 'orange', 'purple', 'brown']
         for i in range(num_probes):
             c = colors[i % len(colors)]
-            ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='o', color=c, markersize=8, markeredgewidth=2, label=f"Probe {i+1}")
+            ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='o', color=c, markersize=8, label=f"Probe {i+1}")
 
         # CME (if present)
         if cfg['flags']['flux_rope'].lower() == 'y':
