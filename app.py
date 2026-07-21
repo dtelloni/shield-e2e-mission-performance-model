@@ -1509,7 +1509,7 @@ if st.button("Run simulation", type="primary"):
         st.markdown("### 📊 Quick-look Physical Parameters of the Run")
 
         # One tab for each SHIELD probe in the constellation
-        tabs_list = [f"🛰 Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]}°)" for i in range(num_probes)]
+        tabs_list = [f"🛰 Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
         probe_tabs = st.tabs(tabs_list)
 
         for i, tab in enumerate(probe_tabs):
@@ -1517,7 +1517,7 @@ if st.button("Run simulation", type="primary"):
             m = metrics_probes[i]
 
             with tab:
-                st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au and longitude {lon_probes[i]}°**")
+                st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au and longitude {lon_probes[i]:.2f}°**")
                 col1, col2, col3, col4 = st.columns(4)
 
                 with col1:
