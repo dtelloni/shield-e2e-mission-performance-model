@@ -175,7 +175,7 @@ def shape_component(n_points, dt, f_break, p_param, variance, seed, pos_freqs, h
 
 def interpolate_gaps(arr, mask):
      """Linear interpolation for recovering time gaps and NaNs"""
-     valid_idx = np.where(~mask)[0]
+    valid_idx = np.where(~mask)[0]
     if len(valid_idx) == 0: return arr
     interp_arr = np.copy(arr)
     missing_idx = np.where(mask)[0]
