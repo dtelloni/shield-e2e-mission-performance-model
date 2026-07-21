@@ -1508,7 +1508,7 @@ if st.button("Run simulation", type="primary"):
         # Multi-spacecraft orbital diagram
         st.markdown("### 🪐 SHIELD constellation overview")
 
-        fig_orb, ax_orb = plt.subplots(figsize=(15, 15), subplot_kw={'projection': 'polar'})
+        fig_orb, ax_orb = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
         ax_orb.set_theta_zero_location('E')
         ax_orb.set_theta_direction(1) # Counterclockwise
 
