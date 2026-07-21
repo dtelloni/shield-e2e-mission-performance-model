@@ -1505,6 +1505,76 @@ if st.button("Run simulation", type="primary"):
 
         st.success('Simulation successfully completed!')
 
+
+
+
+
+
+
+
+
+
+        # ==========================================
+        # == GRAFICO ORBITALE MULTI-SPACECRAFT ==
+        # ==========================================
+
+        st.markdown("### 🪐 SHIELD constellation overview")
+        
+        fig_orb, ax_orb = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
+        ax_orb.set_theta_zero_location('E')
+        ax_orb.set_theta_direction(1) # Senso antiorario
+        
+        # Sole e orbita terrestre (reference)
+        ax_orb.plot(0, 0, 'yo', markersize=15, markeredgecolor='orange', markeredgewidth=2, label='Sun')
+        theta_orbit = np.linspace(0, 2*np.pi, 200)
+        ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
+        ax_orb.plot(0, 1.0, 'go', markersize=8, label='Earth (1 au)')
+        
+        # Plot delle singole sonde della costellazione
+        colors = ['blue', 'cyan', 'magenta', 'orange', 'purple', 'brown']
+        for i in range(num_probes):
+            c = colors[i % len(colors)]
+            ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='o', color=c, markersize=8, markeredgecolor='black', label=f"Probe {i+1}")
+            
+        # Se è presente la CME
+        if cfg['flags']['flux_rope'].lower() == 'y':
+            # Nel piano 2D usiamo la longitudine (phi)
+            l_cme = np.radians(cfg['cme']['phi_cme_deg'])
+            hw = np.radians(cfg['cme']['half_width_cme_deg'])
+            
+            # Dinamico: dimensioniamo i fronti in base alla sonda più lontana
+            max_r = max(r_probes) if r_probes else 1.0
+            r_cme_front = max_r * 1.10
+            r_shock_front = max_r * 1.25
+            
+            th_cme = np.linspace(l_cme - hw, l_cme + hw, 100)
+            ax_orb.fill_between(th_cme, 0, np.ones_like(th_cme)*r_cme_front, color='red', alpha=0.25, label='CME')
+            ax_orb.plot([l_cme, l_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME Axis')
+            ax_orb.plot(th_cme, np.ones_like(th_cme) * r_shock_front, 'r--', linewidth=2, label='Shock front')
+
+        ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
+        ax_orb.set_yticks([0.5, 1.0])
+        ax_orb.set_yticklabels(['0.5 au', '1.0 au'])
+        ax_orb.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=4, frameon=False)
+        fig_orb.subplots_adjust(bottom=0.25)
+        fig_orb.suptitle('2D diagram of the CME impact on the ecliptic plane')
+
+        # Mostriamo il grafico centrato in Streamlit
+        col_fig, col_empty = st.columns([1, 1])
+        with col_fig:
+            st.pyplot(fig_orb)
+        
+        st.markdown("---")
+        # ==========================================
+
+
+
+
+
+
+
+
+
         # Physical metrics panel (quick-look)
         st.markdown("### 📊 Quick-look Physical Parameters of the Run")
 
@@ -1555,3 +1625,10 @@ if st.button("Run simulation", type="primary"):
                     st.info("💡 Probe at or beyond 1 au. DBM forecast towards Earth not applicable")
                 else:
                     st.info("💡 No CME was detected crossing this probe in the current run")
+
+                st.markdown("---")
+
+                tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
+
+                with tab_main_1:
+                    tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
