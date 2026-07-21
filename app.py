@@ -655,6 +655,8 @@ def esegui_simulazione(cfg):
     scale_avg_hm_dl_probes = []
     scale_h_wavelet = None
 
+    metrics_list_probes = []
+
     # Large-scale background solar wind at 1 au
     v_fast = np.zeros(n_points)
     shock_idx = -1
@@ -1227,6 +1229,9 @@ def esegui_simulazione(cfg):
         v_sw_avg_dl_i = np.nanmean(v_interp_i)
         hm_dl_i, scale_avg_hm_dl_i, _ = calculate_magnetic_helicity(by_interp_i, bz_interp_i, dt, v_sw_avg_dl_i)
 
+        # Physical metrics
+        metrics_i = calculate_probe_metrics(dt, n_points, np.sqrt(bx_i**2 + by_i**2 + bz_i**2), bz_i, vx_i, vz_i, np.sqrt(vx_i**2 + vy_i**2 + vz_i**2), n_density_i, t_temperature_i, magnetic_compressibility_i, cme_mask_i, r_au_i, flg['wind_type'], flg['include_shock'], master_seed)
+
         # Saving time series
         cme_mask_probes.append(cme_mask_i)
         cme_bounds_probes.append(cme_bounds_h_i)
@@ -1324,6 +1329,8 @@ def esegui_simulazione(cfg):
         hm_dl_probes.append(hm_dl_i)
         scale_avg_hm_dl_probes.append(scale_avg_hm_dl_i)
 
+        metrics_list_probes.append(metrics_i)
+
     cme_mask_probes = np.array(cme_mask_probes)
     cme_bounds_probes = np.array(cme_bounds_probes)
     hcs_time_probes = np.array(hcs_time_probes)
@@ -1420,9 +1427,9 @@ def esegui_simulazione(cfg):
     hm_dl_probes = np.array(hm_dl_probes)
     scale_avg_hm_dl_probes = np.array(scale_avg_hm_dl_probes)
 
+    metrics_list_probes = np.array(metrics_list_probes)
 
-
-
+    return time_hours, b_probes, v_sw_probes, master_seed, metrics_list_probes
 
 
 
