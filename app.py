@@ -1611,7 +1611,7 @@ if st.button("Run simulation", type="primary"):
                         fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
                         fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
 
-                        plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / sim['t_break'])
+                        plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
                         plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], sim_data['mag_comp_prof'][p_idx], r'$Magnetic\,\,compressibility$')
                         plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
                         axs1[1,1].axis('off')
