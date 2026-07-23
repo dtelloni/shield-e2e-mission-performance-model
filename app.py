@@ -1591,48 +1591,50 @@ if st.session_state.get('sim_completed', False):
 
             st.markdown("---")
 
-        tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
+    st.markdown("### 🔬 In-depth data analysis")
 
-        with tab_main_1:
-            st.markdown("### 📈 Simulated time series and spectral analysis")
+    tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
-            probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
-            selected_probe = st.selectbox("Select the probe:", probe_names)
+    with tab_main_1:
+        st.markdown("### 📈 Simulated time series and spectral analysis")
 
-            p_idx = int(selected_probe.split(" ")[1]) - 1
+        probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
+        selected_probe = st.selectbox("Select the probe:", probe_names)
 
-            tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+        p_idx = int(selected_probe.split(" ")[1]) - 1
 
-            with tab_B:
-                # Time series
-                fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
-                fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
+        tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
-                plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+        with tab_B:
+            # Time series
+            fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
+            fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
 
-                plt.tight_layout()
-                st.pyplot(fig0)
+            plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+            plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+            plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+            plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
-                st.markdown("---")
+            plt.tight_layout()
+            st.pyplot(fig0)
 
-                # Spectral analysis
-                fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-                fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+            st.markdown("---")
 
-                plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
-                plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], r'$Magnetic\,\,compressibility$')
-                plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
-                axs1[1,1].axis('off')
+            # Spectral analysis
+            fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
+            fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
 
-                plt.tight_layout()
-                st.pyplot(fig1)
+            plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+            plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], r'$Magnetic\,\,compressibility$')
+            plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
+            axs1[1,1].axis('off')
 
-        with tab_main_2:
-            tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
-        with tab_main_3:
-            tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
-        with tab_main_4:
-            tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+            plt.tight_layout()
+            st.pyplot(fig1)
+
+    with tab_main_2:
+        tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+    with tab_main_3:
+        tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+    with tab_main_4:
+        tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
