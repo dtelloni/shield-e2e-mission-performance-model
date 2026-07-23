@@ -1627,47 +1627,12 @@ if st.session_state.get('sim_completed', False):
                 axs0[1,0].axhline(0, color='r', linestyle='--')
 
                 axs0[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs0[0,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs0[1,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs0[1,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig0)
-
-                st.markdown("---")
-
-                fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-                fig1.suptitle('Power Spectral Density (PSD), magnetic compressibility & flatness of B (all SHIELD probes)')
-
-                for i in range(num_probes):
-                    c = colors[i]
-                    lbl = f"Probe {i+1}"
-
-                    axs1[0,0].loglog(freqs, sim_data['psd_dir_b'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
-                    axs1[0,1].loglog(freqs, sim_data['mag_comp'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
-                    axs1[1,0].semilogx(taus, sim_data['flatness_b'][i], marker='o', color=c, markersize=3, linestyle='None', alpha=0.8, label=lbl)
-
-                axs1[0,0].loglog(freqs, sim_data['y_ref_b_53'][0], 'g--', linewidth=2, label=r'$f^{-5/3}$')
-                if cfg['flags']['wind_type'].lower() == 'fast' or cfg['flags']['include_shock'].lower() == 'y':
-                    axs1[0,0].loglog(freqs, sim_data['y_ref_b_1'][0], 'r--', linewidth=2, label=r'$f^{-1}$')
-                    axs1[0,0].axvline(1.0 / cfg['simulation']['t_break'], color='b', linestyle=':', label=r'$f_{break}$')
-
-                axs1[0,0].set_title(r'$PSD$')
-                axs1[0,0].set_ylabel(r'$PSD\,\,[nT^{2} Hz^{-1}]$')
-                axs1[0,0].set_xlabel(r'$Frequency\,\,[Hz]$')
-                axs1[0,0].legend(loc='lower left', fontsize='small', framealpha=0.8)
-
-                axs1[0,1].set_title(r'$Magnetic\,\,compressibility$')
-                axs1[0,1].set_ylabel(r'$C$')
-                axs1[0,1].set_xlabel(r'$Frequency\,\,[Hz]$')
-
-                axs1[1,0].axhline(3.0, color='b', linestyle='--')
-                axs1[1,0].text(min(taus)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
-                axs1[1,0].set_title(r'$Flatness$')
-                axs1[1,0].set_ylabel(r'$Flatness$')
-                axs1[1,0].set_xlabel(r'$Time scale$ [min]')
-
-                axs1[1,1].axis('off')
-                plt.tight_layout()
-                st.pyplot(fig1)
-
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
                 
