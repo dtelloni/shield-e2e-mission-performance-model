@@ -1633,6 +1633,8 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig0)
+
+                st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
                 
@@ -1661,6 +1663,8 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig1)
+
+                st.markdown("---")
 
     with tab_main_2:
         tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
