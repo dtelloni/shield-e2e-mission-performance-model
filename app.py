@@ -1413,7 +1413,7 @@ def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_
         ax.axvspan(sheath_bounds[0], sheath_bounds[1], color='blue', alpha=0.15, label='Sheath region')
         has_labels = True
     if has_labels:
-        ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
+        ax.legend(loc='upper right', fontsize='small', framealpha=0.8)
 
 def plot_psd(ax, f, psd, ref53, ref1, title, ylabel, flg, f_break):
     ax.loglog(f, psd, color='black', linewidth=1.5)
@@ -1460,7 +1460,7 @@ def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
         ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
     if shock_idx > 0:
         ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME Shock')
-    ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
+    ax.legend(loc='upper right', fontsize='small', framealpha=0.8)
 
 # ======================
 # == 5. WEB FRONT-END ==
@@ -1613,10 +1613,10 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    axs0[0,0].plot(time_h, sim_data['bx'][i], color=c, linewidth=1, label=lbl)
-                    axs0[0,1].plot(time_h, sim_data['by'][i], color=c, linewidth=1, label=lbl)
-                    axs0[1,0].plot(time_h, sim_data['bz'][i], color=c, linewidth=1, label=lbl)
-                    axs0[1,1].plot(time_h, sim_data['b'][i], color=c, linewidth=1, label=lbl)
+                    axs0[0,0].plot(time_h, sim_data['bx'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs0[0,1].plot(time_h, sim_data['by'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs0[1,0].plot(time_h, sim_data['bz'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs0[1,1].plot(time_h, sim_data['b'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
 
                 for ax, title, ylabel in zip(axs0.flat, [r'$B_{x}$', r'$B_{y}$', r'$B_{z}$', r'$|B|$'], [r'$B_{x}\,\,[nT]$', r'$B_{y}\,\,[nT]$', r'$B_{z}\,\,[nT]$', r'$|B|\,\,[nT]$']):
                     ax.set_title(title)
@@ -1628,7 +1628,7 @@ if st.session_state.get('sim_completed', False):
                 axs0[0,1].axhline(0, color='r', linestyle='--')
                 axs0[1,0].axhline(0, color='r', linestyle='--')
 
-                axs0[0,0].legend(loc='upper right', fontsize='x-small')
+                axs0[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig0)
@@ -1644,23 +1644,24 @@ if st.session_state.get('sim_completed', False):
 
                     axs1[0,0].loglog(freqs, sim_data['psd_dir_b'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
                     axs1[0,1].loglog(freqs, sim_data['mag_comp'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
-                    axs1[1,0].semilogx(taus, sim_data['flatness_b'][i], marker='o', color=c, markersize=3, linestyle='None', alpha=0.7, label=lbl)
+                    axs1[1,0].semilogx(taus, sim_data['flatness_b'][i], marker='o', color=c, markersize=3, linestyle='None', alpha=0.8, label=lbl)
 
                 axs1[0,0].loglog(freqs, sim_data['y_ref_b_53'][0], 'g--', linewidth=2, label=r'$f^{-5/3}$')
                 if cfg['flags']['wind_type'].lower() == 'fast' or cfg['flags']['include_shock'].lower() == 'y':
                     axs1[0,0].loglog(freqs, sim_data['y_ref_b_1'][0], 'r--', linewidth=2, label=r'$f^{-1}$')
-                    axs1[0,0].axvline(1.0 / cfg['simulation']['t_break'], color='b', linestyle=':')
+                    axs1[0,0].axvline(1.0 / cfg['simulation']['t_break'], color='b', linestyle=':', label=r'$f_{break}$')
 
                 axs1[0,0].set_title(r'$PSD$')
                 axs1[0,0].set_ylabel(r'$PSD\,\,[nT^{2} Hz^{-1}]$')
                 axs1[0,0].set_xlabel(r'$Frequency\,\,[Hz]$')
-                axs1[0,0].legend(loc='lower left', fontsize='x-small', framealpha=0.8)
+                axs1[0,0].legend(loc='lower left', fontsize='small', framealpha=0.8)
 
                 axs1[0,1].set_title(r'$Magnetic\,\,compressibility$')
-                axs1[0,1].set_ylabel(r'$Compressibility$')
+                axs1[0,1].set_ylabel(r'$C$')
                 axs1[0,1].set_xlabel(r'$Frequency\,\,[Hz]$')
 
                 axs1[1,0].axhline(3.0, color='b', linestyle='--')
+                axs1[1,0].text(min(taus)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
                 axs1[1,0].set_title(r'$Flatness$')
                 axs1[1,0].set_ylabel(r'$Flatness$')
                 axs1[1,0].set_xlabel(r'$Time scale$ [min]')
