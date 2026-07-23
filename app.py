@@ -1666,6 +1666,72 @@ if st.session_state.get('sim_completed', False):
 
                 st.markdown("---")
 
+        with tab_V:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
+                fig2.suptitle('Solar wind plasma velocity (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    axs2[0,0].plot(time_h, sim_data['vx'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs2[0,1].plot(time_h, sim_data['vy'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs2[1,0].plot(time_h, sim_data['vz'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    axs2[1,1].plot(time_h, sim_data['v'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+
+                for ax, title, ylabel in zip(axs2.flat, [r'$V_{x}$', r'$V_{y}$', r'$V_{z}$', r'$|V|$'], [r'$V_{x}\,\,[km s^{-1}]$', r'$V_{y}\,\,[km s^{-1}]$', r'$V_{z}\,\,[km s^{-1}]$', r'$|V|\,\,[km s^{-1}]$']):
+                    ax.set_title(title)
+                    ax.set_ylabel(ylabel)
+                    ax.set_xlabel(r'$Time\,\,[h]$')
+                    ax.set_xlim(0, max(time_h))
+
+                axs2[0,0].axhline(0, color='r', linestyle='--')
+                axs2[0,1].axhline(0, color='r', linestyle='--')
+                axs2[1,0].axhline(0, color='r', linestyle='--')
+
+                axs2[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs2[0,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs2[1,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs2[1,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
+
+                plt.tight_layout()
+                st.pyplot(fig2)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
+                # Time series
+                fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
+                fig2.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs2[0,0], time_h, sim_data['vx'][p_idx], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs2[0,1], time_h, sim_data['vy'][p_idx], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs2[1,0], time_h, sim_data['vz'][p_idx], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs2[1,1], time_h, sim_data['v'][p_idx], r'$|V|$', r'$|V|\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig2)
+
+                st.markdown("---")
+
+                # Spectral analysis
+                fig3, axs3 = plt.subplots(2, 2, figsize=(10, 8))
+                fig3.suptitle(f'Power Spectral Density (PSD) & flatness of V at {r_probes[p_idx]:.2f} au')
+
+                plot_psd(axs3[0,0], freqs, sim_data['psd_dir_v'][p_idx], sim_data['y_ref_v_53'][p_idx], sim_data['y_ref_v_1'][p_idx], r'$PSD$', r'$PSD\,\,[km^{2} s^{-2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                plot_flatness(axs3[0,1], taus, sim_data['flatness_v'][p_idx], r'$Flatness$')
+                axs3[1,0].axis('off'); axs3[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig3)
+
+                st.markdown("---")
+
     with tab_main_2:
         tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
     with tab_main_3:
