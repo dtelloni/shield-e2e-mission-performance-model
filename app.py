@@ -1823,7 +1823,7 @@ if st.session_state.get('sim_completed', False):
 
                 plot_timeseries(axs6[0,0], time_h, sim_data['t_temperature'][p_idx], r'$Temperature$', r'$Temperature\,\,[K]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
-				axs6[0,1].axis('off'); axs6[1,0].axis('off'); axs6[1,1].axis('off')
+                axs6[0,1].axis('off'); axs6[1,0].axis('off'); axs6[1,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig6)
