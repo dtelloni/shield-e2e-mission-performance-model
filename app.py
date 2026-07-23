@@ -1397,75 +1397,75 @@ def run_simulation(cfg):
 
     return time_hours, plot_freqs, tau_minutes, master_seed, sim_data
 
-# Plot definition
-def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None):
-    ax.plot(x, y, color='black', linewidth=1)
-    ax.set_title(title)
-    ax.set_ylabel(ylabel)
-    ax.set_xlabel(r'$Time\,\,[h]$')
-    ax.set_xlim(0, max(x))
-    if show_zero: ax.axhline(0, color='r', linestyle='--')
-    if is_log: ax.set_yscale('log')
+    # Plot definition
+    def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None):
+        ax.plot(x, y, color='black', linewidth=1)
+        ax.set_title(title)
+        ax.set_ylabel(ylabel)
+        ax.set_xlabel(r'$Time\,\,[h]$')
+        ax.set_xlim(0, max(x))
+        if show_zero: ax.axhline(0, color='r', linestyle='--')
+        if is_log: ax.set_yscale('log')
 
-    has_labels = False
-    if cme_bounds is not None:
-        ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
-        has_labels = True
-    if hcs_time is not None:
-        ax.axvline(hcs_time, color='green', linestyle='--', linewidth=2, label='HCS crossing')
-        has_labels = True
-    if sheath_bounds is not None:
-        ax.axvspan(sheath_bounds[0], sheath_bounds[1], color='blue', alpha=0.15, label='Sheath region')
-        has_labels = True
-    if has_labels:
+        has_labels = False
+        if cme_bounds is not None:
+            ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
+            has_labels = True
+        if hcs_time is not None:
+            ax.axvline(hcs_time, color='green', linestyle='--', linewidth=2, label='HCS crossing')
+            has_labels = True
+        if sheath_bounds is not None:
+            ax.axvspan(sheath_bounds[0], sheath_bounds[1], color='blue', alpha=0.15, label='Sheath region')
+            has_labels = True
+        if has_labels:
+            ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
+
+    def plot_psd(ax, f, psd, ref53, ref1, title, ylabel):
+        ax.loglog(f, psd, color='black', linewidth=1.5)
+        ax.loglog(f, ref53, 'g--', linewidth=1.5)
+        idx_53 = int(len(f) * 0.8)
+        ax.text(f[idx_53], ref53[idx_53] * 2.5, r'$f^{-5/3}$', color='green', fontsize=12, fontweight='bold')
+        if flg['wind_type'].lower() == 'fast' or flg['include_shock'].lower() == 'y':
+            ax.loglog(f, ref1, 'r--', linewidth=1.5)
+            ax.axvline(f_break, color='b', linestyle=':')
+            idx_break = np.where(f >= f_break)[0]
+            idx_1 = int(idx_break[0] * 0.5) if len(idx_break) > 0 else int(len(f) * 0.1)
+            ax.text(f[idx_1], ref1[idx_1] * 2.5, r'$f^{-1}$', color='red', fontsize=12, fontweight='bold')
+            ax.text(f_break * 1.15, 0.9, r'$f_{break}$', color='blue', fontsize=12, fontweight='bold', transform=ax.get_xaxis_transform())
+        ax.set_title(title)
+        ax.set_ylabel(ylabel)
+        ax.set_xlabel(r'$Frequency\,\,[Hz]$')
+
+    def plot_mag_compressibility(ax, f, mag_comp, mag_comp_prof, title):
+        ax.loglog(f, mag_comp, 'k-')
+        mean_comp = np.mean(mag_comp_prof)
+        ax.axhline(mean_comp, color='r', linestyle='--')
+        ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.2f}', color='r')
+        ax.set_title(title)
+        ax.set_ylabel(r'$C$')
+        ax.set_xlabel(r'$Frequency\,\,[Hz]$')
+
+    def plot_flatness(ax, t, flat, title):
+        ax.semilogx(t, flat, 'ko', markersize=4)
+        ax.axhline(3.0, color='b', linestyle='--')
+        ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
+        ax.set_title(title)
+        ax.set_ylabel(r'$Flatness$')
+        ax.set_xlabel(r'$Time scale$ [min]')
+
+    def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
+        ax.plot(x, f_he, 'r-', linewidth=1.5, label='HE channel (>50 MeV)')
+        ax.plot(x, f_le, 'b-', linewidth=1.5, label='LE channel (>10 MeV)')
+        ax.set_yscale('log')
+        ax.set_title(title)
+        ax.set_ylabel(r'$Flux\,\,[counts cm^{-2} sr{-1} s{-1})]$')
+        ax.set_xlabel(r'$Time\,\,[h]$')
+        ax.set_xlim(0, max(x))
+        if cme_bounds is not None:
+            ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
+        if shock_idx > 0:
+            ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME Shock')
         ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
-
-def plot_psd(ax, f, psd, ref53, ref1, title, ylabel):
-    ax.loglog(f, psd, color='black', linewidth=1.5)
-    ax.loglog(f, ref53, 'g--', linewidth=1.5)
-    idx_53 = int(len(f) * 0.8)
-    ax.text(f[idx_53], ref53[idx_53] * 2.5, r'$f^{-5/3}$', color='green', fontsize=12, fontweight='bold')
-    if flg['wind_type'].lower() == 'fast' or flg['include_shock'].lower() == 'y':
-        ax.loglog(f, ref1, 'r--', linewidth=1.5)
-        ax.axvline(f_break, color='b', linestyle=':')
-        idx_break = np.where(f >= f_break)[0]
-        idx_1 = int(idx_break[0] * 0.5) if len(idx_break) > 0 else int(len(f) * 0.1)
-        ax.text(f[idx_1], ref1[idx_1] * 2.5, r'$f^{-1}$', color='red', fontsize=12, fontweight='bold')
-        ax.text(f_break * 1.15, 0.9, r'$f_{break}$', color='blue', fontsize=12, fontweight='bold', transform=ax.get_xaxis_transform())
-    ax.set_title(title)
-    ax.set_ylabel(ylabel)
-    ax.set_xlabel(r'$Frequency\,\,[Hz]$')
-
-def plot_mag_compressibility(ax, f, mag_comp, mag_comp_prof, title):
-    ax.loglog(f, mag_comp, 'k-')
-    mean_comp = np.mean(mag_comp_prof)
-    ax.axhline(mean_comp, color='r', linestyle='--')
-    ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.2f}', color='r')
-    ax.set_title(title)
-    ax.set_ylabel(r'$C$')
-    ax.set_xlabel(r'$Frequency\,\,[Hz]$')
-
-def plot_flatness(ax, t, flat, title):
-    ax.semilogx(t, flat, 'ko', markersize=4)
-    ax.axhline(3.0, color='b', linestyle='--')
-    ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
-    ax.set_title(title)
-    ax.set_ylabel(r'$Flatness$')
-    ax.set_xlabel(r'$Time scale$ [min]')
-
-def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
-    ax.plot(x, f_he, 'r-', linewidth=1.5, label='HE channel (>50 MeV)')
-    ax.plot(x, f_le, 'b-', linewidth=1.5, label='LE channel (>10 MeV)')
-    ax.set_yscale('log')
-    ax.set_title(title)
-    ax.set_ylabel(r'$Flux\,\,[counts cm^{-2} sr{-1} s{-1})]$')
-    ax.set_xlabel(r'$Time\,\,[h]$')
-    ax.set_xlim(0, max(x))
-    if cme_bounds is not None:
-        ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
-    if shock_idx > 0:
-        ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME Shock')
-    ax.legend(loc='upper right', fontsize='x-small', framealpha=0.8)
 
 # ======================
 # == 5. WEB FRONT-END ==
