@@ -1599,8 +1599,6 @@ if st.session_state.get('sim_completed', False):
         probe_names = ["All probes"] + [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
         selected_probe = st.selectbox("Select the probe:", probe_names)
 
-        p_idx = int(selected_probe.split(" ")[1]) - 1
-
         tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
         with tab_B:
@@ -1672,6 +1670,8 @@ if st.session_state.get('sim_completed', False):
                 st.pyplot(fig1)
 
             else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
                 # Time series
                 fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
                 fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
