@@ -1584,7 +1584,7 @@ if st.button("Run simulation", type="primary"):
                 with tab_main_1:
                     st.markdown("### 📈 Simulated time series and spectral analysis")
 
-                    probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, lon_probes[i]:.2f}°)" for i in range(num_probes)]
+                    probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
                     selected_probe = st.selectbox("Select the probe:", probe_names)
 
                     p_idx = int(selected_probe.split(" ")[1]) - 1
