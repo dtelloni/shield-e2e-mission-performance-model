@@ -331,9 +331,9 @@ if app_page == "Help & Documentation":
 
 # Main switches (flags)
 st.sidebar.title("🛰 Constellation dynamics")
-sim_day = st.sidebar.slider("Mission day (orbit position)", 0, int(len(orbit_data)-1), 0, help=f"Selects the exact orbital geometry of the {num_probes}-probe constellation for this run")
-r_probes = [orbit_data[sim_day, 1 + 2*i] for i in range(num_probes)]
-lon_probes = [orbit_data[sim_day, 2 + 2*i] for i in range(num_probes)]
+sim_day = st.sidebar.slider("Mission day (orbit position)", 1, int(len(orbit_data)), 1, help=f"Selects the exact orbital geometry of the {num_probes}-probe constellation for this run")
+r_probes = [orbit_data[sim_day - 1, 1 + 2*i] for i in range(num_probes)]
+lon_probes = [orbit_data[sim_day - 1, 2 + 2*i] for i in range(num_probes)]
 
 st.sidebar.markdown("---")
 
