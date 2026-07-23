@@ -1482,146 +1482,162 @@ if st.button("Run simulation", type="primary"):
     with st.spinner('Computing MHD turbulent cascade and solar wind transients...'):
         time_h, freqs, taus, used_seed, sim_data = run_simulation(cfg)
 
-        st.success('Simulation successfully completed!')
+        # Saving to session_state
+        st.session_state['sim_completed'] = True
+        st.session_state['time_h'] = time_h
+        st.session_state['freqs'] = freqs
+        st.session_state['taus'] = taus
+        st.session_state['used_seed'] = used_seed
+        st.session_state['sim_data'] = sim_data
 
-        # Multi-spacecraft orbital diagram
-        st.markdown("### 🪐 SHIELD constellation overview")
+if st.session_state.get('sim_completed', False):
 
-        fig_orb, ax_orb = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
-        ax_orb.set_theta_zero_location('E')
-        ax_orb.set_theta_direction(1) # Counterclockwise
+    st.success('Simulation successfully completed!')
 
-        # Sun and Earth's orbit (reference)
-        ax_orb.plot(0, 0, 'yo', markersize=15, color='yellow', label='Sun')
-        theta_orbit = np.linspace(0, 2*np.pi, 200)
-        ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
-        ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
+    time_h = st.session_state['time_h']
+    freqs = st.session_state['freqs']
+    taus = st.session_state['taus']
+    used_seed = st.session_state['used_seed']
+    sim_data = st.session_state['sim_data']
 
-        # Individual probes in the SHIELD constellation
-        colors = cm.rainbow(np.linspace(0, 1, num_probes))
-        colors = ['green', 'cyan', 'magenta', 'orange', 'purple', 'brown']
-        for i in range(num_probes):
-            c = colors[i % len(colors)]
-            ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', color=c, markeredgecolor='black', label=f"Probe {i+1}")
+    # Multi-spacecraft orbital diagram
+    st.markdown("### 🪐 SHIELD constellation overview")
 
-        # CME (if present)
-        if cfg['flags']['flux_rope'].lower() == 'y':
-            phi_cme = np.radians(cfg['cme']['phi_cme_deg'])
-            half_width_cme = np.radians(cfg['cme']['half_width_cme_deg'])
+    fig_orb, ax_orb = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
+    ax_orb.set_theta_zero_location('E')
+    ax_orb.set_theta_direction(1) # Counterclockwise
 
-            max_r = max(r_probes) if r_probes else 1.0
-            r_cme_front = max_r * 1.10
+    # Sun and Earth's orbit (reference)
+    ax_orb.plot(0, 0, 'yo', markersize=15, color='yellow', label='Sun')
+    theta_orbit = np.linspace(0, 2*np.pi, 200)
+    ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
+    ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
-            cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
-            ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
-            ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis')
+    # Individual probes in the SHIELD constellation
+    colors = cm.rainbow(np.linspace(0, 1, num_probes))
+    colors = ['green', 'cyan', 'magenta', 'orange', 'purple', 'brown']
+    for i in range(num_probes):
+        c = colors[i % len(colors)]
+        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', color=c, markeredgecolor='black', label=f"Probe {i+1}")
 
-        ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
-        ax_orb.set_yticks([0.5, 1.0, 1.5])
-        ax_orb.set_yticklabels(['0.5 au', '1.0 au', '1.5 au'])
-        ax_orb.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=4, frameon=False)
-        fig_orb.subplots_adjust(bottom=0.25)
-        fig_orb.suptitle('2D diagram of the CME impact on the SHIELD constellation in the ecliptic plane')
+    # CME (if present)
+    if cfg['flags']['flux_rope'].lower() == 'y':
+        phi_cme = np.radians(cfg['cme']['phi_cme_deg'])
+        half_width_cme = np.radians(cfg['cme']['half_width_cme_deg'])
 
-        st.pyplot(fig_orb, use_container_width=True)
+        max_r = max(r_probes) if r_probes else 1.0
+        r_cme_front = max_r * 1.10
 
-        st.markdown("---")
+        cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
+        ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
+        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis')
 
-        # Physical metrics panel (quick-look)
-        st.markdown("### 📊 Quick-look Physical Parameters of the Run")
+    ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
+    ax_orb.set_yticks([0.5, 1.0, 1.5])
+    ax_orb.set_yticklabels(['0.5 au', '1.0 au', '1.5 au'])
+    ax_orb.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=4, frameon=False)
+    fig_orb.subplots_adjust(bottom=0.25)
+    fig_orb.suptitle('2D diagram of the CME impact on the SHIELD constellation in the ecliptic plane')
 
-        # One tab for each SHIELD probe in the constellation
-        tabs_list = [f"🛰 Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
-        probe_tabs = st.tabs(tabs_list)
+    st.pyplot(fig_orb, use_container_width=True)
 
-        for i, tab in enumerate(probe_tabs):
-            # Metrics for all the SHIELD probes
-            m = sim_data['metrics'][i]
+    st.markdown("---")
 
-            with tab:
-                st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au and longitude {lon_probes[i]:.2f}°**")
-                col1, col2, col3, col4 = st.columns(4)
+    # Physical metrics panel (quick-look)
+    st.markdown("### 📊 Quick-look Physical Parameters of the Run")
 
-                with col1:
-                    st.metric(label="Mean plasma beta ⟨β⟩", value=f"{m['mean_beta']:.3f}")
-                    st.metric(label="Mean magnetic field intensity ⟨|B|⟩", value=f"{m['mean_b']:.2f} nT")
-                with col2:
-                    st.metric(label="Mean Alfvénicity", value=f"{m['r_measured']:.3f}")
-                    st.metric(label="Magnetic field intensity peak", value=f"{m['max_b']:.2f} nT")
-                with col3:
-                    st.metric(label="Mean solar wind bulk speed ⟨|V|⟩", value=f"{m['mean_v']:.1f} km/s")
-                    st.metric(label="Mean solar wind plasma density ⟨n⟩", value=f"{m['mean_n']:.2f} cm⁻³")
-                with col4:
-                    st.metric(label="Average magnetic compressibility", value=f"{m['mean_comp']:.3f}")
+    # One tab for each SHIELD probe in the constellation
+    tabs_list = [f"🛰 Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
+    probe_tabs = st.tabs(tabs_list)
 
-                    t_parts = f"{m['mean_t']:.1e}".split('e')
-                    t_base = t_parts[0]
-                    t_exp = str(int(t_parts[1])).translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
-                    st.metric(label="Mean solar wind plasma temperature ⟨T⟩", value=f"{t_base} × 10{t_exp} K")
+    for i, tab in enumerate(probe_tabs):
+        # Metrics for all the SHIELD probes
+        m = sim_data['metrics'][i]
 
-                st.markdown("---")
+        with tab:
+            st.markdown(f"**Metrics for Probe {i+1} at distance {r_probes[i]:.2f} au and longitude {lon_probes[i]:.2f}°**")
+            col1, col2, col3, col4 = st.columns(4)
 
-                # DBM transit time prediction for SHIELD probes at <= 1.0 au
-                if m['dbm_tt_hours'] > 0 and not np.isnan(m['dbm_tt_hours']):
-                    st.markdown("### 🏎️ Drag-Based Model (DBM) Forecast (to 1 au)")
-                    st.markdown(f"**Kinematic propagation of the CME from the SHIELD probe to Earth calculated solving the non-linear aerodynamic drag equation**")
+            with col1:
+                st.metric(label="Mean plasma beta ⟨β⟩", value=f"{m['mean_beta']:.3f}")
+                st.metric(label="Mean magnetic field intensity ⟨|B|⟩", value=f"{m['mean_b']:.2f} nT")
+            with col2:
+                st.metric(label="Mean Alfvénicity", value=f"{m['r_measured']:.3f}")
+                st.metric(label="Magnetic field intensity peak", value=f"{m['max_b']:.2f} nT")
+            with col3:
+                st.metric(label="Mean solar wind bulk speed ⟨|V|⟩", value=f"{m['mean_v']:.1f} km/s")
+                st.metric(label="Mean solar wind plasma density ⟨n⟩", value=f"{m['mean_n']:.2f} cm⁻³")
+            with col4:
+                st.metric(label="Average magnetic compressibility", value=f"{m['mean_comp']:.3f}")
 
-                    c1, c2, c3, c4 = st.columns(4)
-                    c1.metric(label="Local CME initial velocity ($v_{0}$)", value=f"{m['dbm_v0']:.1f} km/s")
-                    c2.metric(label="Local background solar wind speed ($w$)", value=f"{m['dbm_w']:.1f} km/s")
-                    c3.metric(label="Drag parameter ($\gamma$)", value=f"{m['dbm_gamma']:.2e} km⁻¹")
+                t_parts = f"{m['mean_t']:.1e}".split('e')
+                t_base = t_parts[0]
+                t_exp = str(int(t_parts[1])).translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
+                st.metric(label="Mean solar wind plasma temperature ⟨T⟩", value=f"{t_base} × 10{t_exp} K")
 
-                    tt_days = m['dbm_tt_hours'] / 24.0
-                    c4.metric(label="Predicted transit time to 1 au", value=f"{m['dbm_tt_hours']:.1f} h", delta=f"{tt_days:.1f} days", delta_color="off")
-                elif m['dbm_tt_hours'] == 0.0:
-                    st.info("💡 Probe at or beyond 1 au. DBM forecast towards Earth not applicable")
-                else:
-                    st.info("💡 No CME was detected crossing this probe in the current run")
+               st.markdown("---")
 
-                st.markdown("---")
+            # DBM transit time prediction for SHIELD probes at <= 1.0 au
+            if m['dbm_tt_hours'] > 0 and not np.isnan(m['dbm_tt_hours']):
+                st.markdown("### 🏎️ Drag-Based Model (DBM) Forecast (to 1 au)")
+                st.markdown(f"**Kinematic propagation of the CME from the SHIELD probe to Earth calculated solving the non-linear aerodynamic drag equation**")
 
-                tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric(label="Local CME initial velocity ($v_{0}$)", value=f"{m['dbm_v0']:.1f} km/s")
+                c2.metric(label="Local background solar wind speed ($w$)", value=f"{m['dbm_w']:.1f} km/s")
+                c3.metric(label="Drag parameter ($\gamma$)", value=f"{m['dbm_gamma']:.2e} km⁻¹")
 
-                with tab_main_1:
-                    st.markdown("### 📈 Simulated time series and spectral analysis")
+                tt_days = m['dbm_tt_hours'] / 24.0
+                c4.metric(label="Predicted transit time to 1 au", value=f"{m['dbm_tt_hours']:.1f} h", delta=f"{tt_days:.1f} days", delta_color="off")
+            elif m['dbm_tt_hours'] == 0.0:
+                st.info("💡 Probe at or beyond 1 au. DBM forecast towards Earth not applicable")
+            else:
+                st.info("💡 No CME was detected crossing this probe in the current run")
 
-                    probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
-                    selected_probe = st.selectbox("Select the probe:", probe_names)
+            st.markdown("---")
 
-                    p_idx = int(selected_probe.split(" ")[1]) - 1
+            tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
-                    tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+            with tab_main_1:
+                st.markdown("### 📈 Simulated time series and spectral analysis")
 
-                    with tab_B:
-                        # Time series
-                        fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
-                        fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
+                probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
+                selected_probe = st.selectbox("Select the probe:", probe_names)
 
-                        plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                        plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                        plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                        plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                p_idx = int(selected_probe.split(" ")[1]) - 1
 
-                        plt.tight_layout()
-                        st.pyplot(fig0)
+                tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
-                        st.markdown("---")
+                with tab_B:
+                    # Time series
+                    fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
+                    fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
 
-                        # Spectral analysis
-                        fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-                        fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+                    plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                    plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                    plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                    plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
-                        plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
-                        plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], sim_data['mag_comp_prof'][p_idx], r'$Magnetic\,\,compressibility$')
-                        plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
-                        axs1[1,1].axis('off')
+                    plt.tight_layout()
+                    st.pyplot(fig0)
 
-                        plt.tight_layout()
-                        st.pyplot(fig1)
+                    st.markdown("---")
 
-                with tab_main_2:
-                    tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
-                with tab_main_3:
-                    tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
-                with tab_main_4:
-                    tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+                    # Spectral analysis
+                    fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
+                    fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+
+                    plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                    plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], sim_data['mag_comp_prof'][p_idx], r'$Magnetic\,\,compressibility$')
+                    plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
+                    axs1[1,1].axis('off')
+
+                    plt.tight_layout()
+                    st.pyplot(fig1)
+
+            with tab_main_2:
+                tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+            with tab_main_3:
+                tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+            with tab_main_4:
+                tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
