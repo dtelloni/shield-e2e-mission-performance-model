@@ -1593,11 +1593,11 @@ if st.session_state.get('sim_completed', False):
     st.markdown("### 📈 Simulation output")
 
     tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
+    probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)] + ["All probes"]
+    selected_probe = st.selectbox("Select the probe:", probe_names)
+
 
     with tab_main_1:
-        probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)] + ["All probes"]
-        selected_probe = st.selectbox("Select the probe:", probe_names)
-
         tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
         with tab_B:
