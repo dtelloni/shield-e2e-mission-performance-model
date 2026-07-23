@@ -1228,7 +1228,7 @@ def run_simulation(cfg):
         sheath_bounds_probes.append(sheath_bounds_h_i)
         epd_shock_idx_probes.append(epd_shock_idx_i)
 
-		mag_comp_profile_probes.append(mag_comp_profile_i)
+        mag_comp_profile_probes.append(mag_comp_profile_i)
 
         vx_probes.append(vx_i)
         vy_probes.append(vy_i)
