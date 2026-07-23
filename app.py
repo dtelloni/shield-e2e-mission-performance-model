@@ -1435,7 +1435,7 @@ def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.loglog(f, mag_comp, 'k-')
     mean_comp = np.mean(mag_comp)
     ax.axhline(mean_comp, color='r', linestyle='--')
-    ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.2f}', color='r')
+    ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.3f}', color='r')
     ax.set_title(title)
     ax.set_ylabel(r'$C$')
     ax.set_xlabel(r'$Frequency\,\,[Hz]$')
@@ -1591,14 +1591,12 @@ if st.session_state.get('sim_completed', False):
 
             st.markdown("---")
 
-    st.markdown("### 🔬 In-depth data analysis")
+    st.markdown("### 📈 Simulation output")
 
     tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
     with tab_main_1:
-        st.markdown("### 📈 Simulated time series and spectral analysis")
-
-        probe_names = [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
+        probe_names = ["All probes"] + [f"Probe {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.2f}°)" for i in range(num_probes)]
         selected_probe = st.selectbox("Select the probe:", probe_names)
 
         p_idx = int(selected_probe.split(" ")[1]) - 1
@@ -1606,31 +1604,99 @@ if st.session_state.get('sim_completed', False):
         tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
         with tab_B:
-            # Time series
-            fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
-            fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
-            plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-            plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-            plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-            plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                # Time series
+                fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
+                fig0.suptitle('Magnetic field (all SHIELD probes)')
 
-            plt.tight_layout()
-            st.pyplot(fig0)
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
 
-            st.markdown("---")
+                    axs0[0,0].plot(time_h, sim_data['bx'][i], color=c, linewidth=1, label=lbl)
+                    axs0[0,1].plot(time_h, sim_data['by'][i], color=c, linewidth=1, label=lbl)
+                    axs0[1,0].plot(time_h, sim_data['bz'][i], color=c, linewidth=1, label=lbl)
+                    axs0[1,1].plot(time_h, sim_data['b'][i], color=c, linewidth=1, label=lbl)
 
-            # Spectral analysis
-            fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-            fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+                for ax, title, ylabel in zip(axs0.flat, [r'$B_{x}$', r'$B_{y}$', r'$B_{z}$', r'$|B|$'], [r'$B_{x}\,\,[nT]$', r'$B_{y}\,\,[nT]$', r'$B_{z}\,\,[nT]$', r'$|B|\,\,[nT]$']):
+                    ax.set_title(title)
+                    ax.set_ylabel(ylabel)
+                    ax.set_xlabel(r'$Time\,\,[h]$')
+                    ax.set_xlim(0, max(time_h))
 
-            plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
-            plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], r'$Magnetic\,\,compressibility$')
-            plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
-            axs1[1,1].axis('off')
+                axs0[0,0].axhline(0, color='r', linestyle='--')
+                axs0[0,1].axhline(0, color='r', linestyle='--')
+                axs0[1,0].axhline(0, color='r', linestyle='--')
 
-            plt.tight_layout()
-            st.pyplot(fig1)
+                axs0[0,0].legend(loc='upper right', fontsize='x-small')
+
+                plt.tight_layout()
+                st.pyplot(fig0)
+
+                st.markdown("---")
+
+                fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
+                fig1.suptitle('Power Spectral Density (PSD), magnetic compressibility & flatness of B (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    axs1[0,0].loglog(freqs, sim_data['psd_dir_b'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
+                    axs1[0,1].loglog(freqs, sim_data['mag_comp'][i], color=c, linewidth=1.2, alpha=0.8, label=lbl)
+                    axs1[1,0].semilogx(taus, sim_data['flatness_b'][i], marker='o', color=c, markersize=3, linestyle='None', alpha=0.7, label=lbl)
+
+                axs1[0,0].loglog(freqs, sim_data['y_ref_b_53'][0], 'g--', linewidth=2, label=r'$f^{-5/3}$')
+                if cfg['flags']['wind_type'].lower() == 'fast' or cfg['flags']['include_shock'].lower() == 'y':
+                    axs1[0,0].loglog(freqs, sim_data['y_ref_b_1'][0], 'r--', linewidth=2, label=r'$f^{-1}$')
+                    axs1[0,0].axvline(1.0 / cfg['simulation']['t_break'], color='b', linestyle=':')
+
+                axs1[0,0].set_title(r'$PSD$')
+                axs1[0,0].set_ylabel(r'$PSD\,\,[nT^{2} Hz^{-1}]$')
+                axs1[0,0].set_xlabel(r'$Frequency\,\,[Hz]$')
+                axs1[0,0].legend(loc='lower left', fontsize='x-small', framealpha=0.8)
+
+                axs1[0,1].set_title(r'$Magnetic\,\,compressibility$')
+                axs1[0,1].set_ylabel(r'$Compressibility$')
+                axs1[0,1].set_xlabel(r'$Frequency\,\,[Hz]$')
+
+                axs1[1,0].axhline(3.0, color='b', linestyle='--')
+                axs1[1,0].set_title(r'$Flatness$')
+                axs1[1,0].set_ylabel(r'$Flatness$')
+                axs1[1,0].set_xlabel(r'$Time scale$ [min]')
+
+                axs1[1,1].axis('off')
+                plt.tight_layout()
+                st.pyplot(fig1)
+
+            else:
+                # Time series
+                fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
+                fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs0[0,0], time_h, sim_data['bx'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs0[0,1], time_h, sim_data['by'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs0[1,0], time_h, sim_data['bz'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs0[1,1], time_h, sim_data['b'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig0)
+
+                st.markdown("---")
+
+                # Spectral analysis
+                fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
+                fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+
+                plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                plot_mag_compressibility(axs1[0,1], freqs, sim_data['mag_comp'][p_idx], r'$Magnetic\,\,compressibility$')
+                plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
+                axs1[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig1)
 
     with tab_main_2:
         tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
