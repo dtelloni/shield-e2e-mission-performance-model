@@ -553,6 +553,7 @@ def run_simulation(cfg):
     hcs_time_probes = []
     sheath_bounds_probes = []
     epd_shock_idx_probes = []
+    mag_comp_profile_probes = []
     vx_probes = []
     vy_probes = []
     vz_probes = []
