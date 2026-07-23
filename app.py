@@ -1575,7 +1575,7 @@ if st.session_state.get('sim_completed', False):
                 t_exp = str(int(t_parts[1])).translate(str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
                 st.metric(label="Mean solar wind plasma temperature ⟨T⟩", value=f"{t_base} × 10{t_exp} K")
 
-               st.markdown("---")
+            st.markdown("---")
 
             # DBM transit time prediction for SHIELD probes at <= 1.0 au
             if m['dbm_tt_hours'] > 0 and not np.isnan(m['dbm_tt_hours']):
