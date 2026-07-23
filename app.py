@@ -1689,7 +1689,6 @@ if st.session_state.get('sim_completed', False):
                     ax.set_xlabel(r'$Time\,\,[h]$')
                     ax.set_xlim(0, max(time_h))
 
-                axs2[0,0].axhline(0, color='r', linestyle='--')
                 axs2[0,1].axhline(0, color='r', linestyle='--')
                 axs2[1,0].axhline(0, color='r', linestyle='--')
 
@@ -1709,7 +1708,7 @@ if st.session_state.get('sim_completed', False):
                 fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
                 fig2.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
 
-                plot_timeseries(axs2[0,0], time_h, sim_data['vx'][p_idx], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs2[0,0], time_h, sim_data['vx'][p_idx], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plot_timeseries(axs2[0,1], time_h, sim_data['vy'][p_idx], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plot_timeseries(axs2[1,0], time_h, sim_data['vz'][p_idx], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plot_timeseries(axs2[1,1], time_h, sim_data['v'][p_idx], r'$|V|$', r'$|V|\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
@@ -1729,6 +1728,118 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig3)
+
+                st.markdown("---")
+
+        with tab_N:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
+                fig4.suptitle('Solar wind plasma density (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    axs4[0,0].plot(time_h, sim_data['n_density'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+
+                for ax, title, ylabel in zip(axs4.flat, r'$Density$', r'$Density\,\,[cm^{-3}]$'):
+                    ax.set_title(title)
+                    ax.set_ylabel(ylabel)
+                    ax.set_xlabel(r'$Time\,\,[h]$')
+                    ax.set_xlim(0, max(time_h))
+
+                axs4[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs4[0,1].axis('off'); axs4[1,0].axis('off'); axs4[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig4)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
+                # Time series
+                fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
+                fig4.suptitle(f'Solar wind plasma density at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs4[0,0], time_h, sim_data['n_density'][p_idx], r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+				axs4[0,1].axis('off'); axs4[1,0].axis('off'); axs4[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig4)
+
+                st.markdown("---")
+
+                # Spectral analysis
+                fig5, axs5 = plt.subplots(2, 2, figsize=(10, 8))
+                fig5.suptitle(f'Power Spectral Density (PSD) & flatness of $\\rho$ at {r_probes[p_idx]:.2f} au')
+
+                plot_psd(axs5[0,0], freqs, sim_data['psd_rho'][p_idx], sim_data['y_ref_rho_53'][p_idx], sim_data['y_ref_rho_1'][p_idx], r'$PSD$', r'$PSD\,\,[cm^{-6} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                plot_flatness(axs5[0,1], taus, sim_data['flatness_rho'][p_idx], r'$Flatness$')
+                axs5[1,0].axis('off'); axs5[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig5)
+
+                st.markdown("---")
+
+        with tab_T:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig6, axs6 = plt.subplots(2, 2, figsize=(10, 8))
+                fig6.suptitle('Solar wind plasma temperature (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    axs6[0,0].plot(time_h, sim_data['t_temperature'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+
+                for ax, title, ylabel in zip(axs6.flat, r'$Temperature$', r'$Temperature\,\,[K]$'):
+                    ax.set_title(title)
+                    ax.set_ylabel(ylabel)
+                    ax.set_xlabel(r'$Time\,\,[h]$')
+                    ax.set_xlim(0, max(time_h))
+
+                axs6[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                axs6[0,1].axis('off'); axs6[1,0].axis('off'); axs6[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig6)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
+                # Time series
+                fig6, axs6 = plt.subplots(2, 2, figsize=(10, 8))
+                fig6.suptitle(f'Solar wind plasma temperature at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs6[0,0], time_h, sim_data['t_temperature'][p_idx], r'$Temperature$', r'$Temperature\,\,[K]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+				axs6[0,1].axis('off'); axs6[1,0].axis('off'); axs6[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig6)
+
+                st.markdown("---")
+
+                # Spectral analysis
+                fig7, axs6 = plt.subplots(2, 2, figsize=(10, 8))
+                fig7.suptitle(f'Power Spectral Density (PSD) & flatness of T at {r_probes[p_idx]:.2f} au')
+
+                plot_psd(axs6[0,0], freqs, sim_data['psd_t'][p_idx], sim_data['y_ref_t_53'][p_idx], sim_data['y_ref_t_1'][p_idx], r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                plot_flatness(axs6[0,1], taus, sim_data['flatness_t'][p_idx], r'$Flatness$')
+                axs6[1,0].axis('off'); axs6[1,1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig7)
 
                 st.markdown("---")
 
