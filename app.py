@@ -1027,16 +1027,15 @@ def run_simulation(cfg):
             le_delay_hours_i = (path_length_km_i / (epd_cfg['le_beta'] * c_km_s)) / 3600.0
 
             # 3. Radial flux attenuation
-            he_peak_local_i = epd_cfg['he_peak'] * scale_r2_i
-            le_peak_local_i = epd_cfg['le_peak'] * scale_r2_i
+            he_peak_local_i = epd_cfg['he_peak']
+            le_peak_local_i = epd_cfg['le_peak']
 
             # SEP peak at the shock front on the SHIELD probes
-            cr_safe = max(0.0, cr_shock_cme_i - 1.0)
-            le_sep_local_i = epd_cfg.get('le_sep', 0.0) * scale_r2_i * (cr_safe / 2.0)
+            le_sep_local_i = epd_cfg['le_sep'] * ((cr_shock_cme_i - 1.0) / 2.0)
 
             # 4. Real flux
-            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'])
-            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, epd_cfg['le_decay'])
+            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, 10)
+            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, 15)
 
             # 5. Turbulent flux modulation
             sep_turb_he_i = shape_component(n_points, dt, f_break, p_param, epd_cfg['turb_variance'], base_seed_i + 28, pos_freqs, 1)
