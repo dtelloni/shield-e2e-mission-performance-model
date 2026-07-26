@@ -1481,7 +1481,7 @@ def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs
     handles, labels = ax.get_legend_handles_labels()
     by_label = dict(zip(labels, handles))
     ncol = 2 if base_label else 1
-    ax.legend(by_label.values(), by_label.keys(), loc='upper right', fontsize='small', framealpha=0.8, ncol=ncol)
+    ax.legend(by_label.values(), by_label.keys(), loc='lower left', fontsize='small', framealpha=0.8, ncol=ncol)
 
 # ======================
 # == 5. WEB FRONT-END ==
