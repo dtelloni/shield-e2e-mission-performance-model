@@ -1590,6 +1590,13 @@ if st.session_state.get('sim_completed', False):
         ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
         ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis')
 
+        # Estimated CME direction
+        valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
+
+        if len(valid_probes) >= 3:
+            t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
+            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b-', linewidth=1.5, label='CME axis (estimated)')
+
     ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
     ax_orb.set_yticks([0.5, 1.0, 1.5])
     ax_orb.set_yticklabels(['0.5 au', '1.0 au', '1.5 au'])
@@ -1914,7 +1921,7 @@ if st.session_state.get('sim_completed', False):
 
                 col1, col2, col3 = st.columns(3)
                 col1.metric("True propagation CME longitude", f"{phi_true:.1f}°")
-                col2.metric("Estimated propagation CME longitude (Geometry interferometry)", f"{phi_est:.1f}°")
+                col2.metric("Estimated propagation CME longitude", f"{phi_est:.1f}°")
                 col3.metric("Estimation error", f"{angular_error:.1f}°", delta_color="inverse")
 
                 st.info(f"💡 The calculation was performed triangulating the magnetic helicity peaks from {len(valid_probes)} probes")
