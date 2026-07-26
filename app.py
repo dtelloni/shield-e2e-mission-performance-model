@@ -1737,7 +1737,7 @@ if st.session_state.get('sim_completed', False):
 
                 plot_timeseries(axs4[0], time_h, sim_data['n_density'][p_idx], r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
-                axs4[1].axis('off'); axs4[1,0].axis('off'); axs4[1,1].axis('off')
+                axs4[1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig4)
