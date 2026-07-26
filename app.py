@@ -304,6 +304,49 @@ def calculate_probe_metrics(dt, n_points, b, bz, vx, vz, v, n_density, t_tempera
 
     return metrics_dict
 
+def cme_direction_estimate(time_h, helicity_data, r_probes, lon_probes):
+    """Estimate of the CME propagation direction (in degrees) using the delay between the peaks of magnetic helicity on multiple SHIELD probes"""
+    valid_probes_idx = list(range(len(r_probes)))
+
+    # At least 3 probes (not aligned) are needed to solve the system in 2D
+    if len(valid_probes_idx) < 3:
+        return None, None
+
+    t_peaks = []
+    x_valid = []
+    y_valid = []
+
+    for i in valid_probes_idx:
+        # 1. Magnetic elicity peaks
+        idx_peak = np.argmax(np.abs(helicity_data[i]))
+        t_peaks.append(time_h[idx_peak])
+
+        # 2. Conversion to Cartesian coordinates
+        lon_rad = np.radians(lon_probes[i])
+        x_valid.append(r_probes[i] * np.cos(lon_rad))
+        y_valid.append(r_probes[i] * np.sin(lon_rad))
+
+    t_peaks = np.array(t_peaks)
+    x_valid = np.array(x_valid)
+    y_valid = np.array(y_valid)
+
+    # 3. Setting up the linear system
+    dx = x_valid[1:] - x_valid[0]
+    dy = y_valid[1:] - y_valid[0]
+    dt = t_peaks[1:] - t_peaks[0]
+
+    A = np.column_stack((dx, dy))
+
+    # 4. Least squares minimization
+    S, _, rank, _ = np.linalg.lstsq(A, dt, rcond=None)
+    Sx, Sy = S[0], S[1]
+
+    # 4. Estimated CME axis
+    phi_est_rad = np.arctan2(Sy, Sx)
+    phi_est_deg = np.degrees(phi_est_rad) % 360
+
+    return t_peaks, phi_est_deg
+
 # =======================
 # == 3. USER INTERFACE ==
 # =======================
@@ -1856,3 +1899,26 @@ if st.session_state.get('sim_completed', False):
         tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
     with tab_main_4:
         tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+
+        with tab_cme_det:
+            st.markdown("### 🎯 CME Direction Estimation (Timing Analysis)")
+            st.markdown("**Estimation of the CME propagation angle using the scaled-averaged magnetic helicity peaks across the SHIELD constellatio**")
+
+            valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
+
+            if len(valid_probes) >= 3:
+                t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
+
+                phi_true = cfg['cme']['phi_cme_deg'] % 360
+                angular_error = abs(phi_true - phi_est)
+
+                col1, col2, col3 = st.columns(3)
+                col1.metric("True propagation CME longitude", f"{phi_true:.1f}°")
+                col2.metric("Estimated propagation CME longitude (Geometry interferometry)", f"{phi_est:.1f}°")
+                col3.metric("Estimation error", f"{angular_error:.1f}°", delta_color="inverse")
+
+                st.info(f"💡 The calculation was performed triangulating the magnetic helicity peaks from {len(valid_probes)} probes")
+            else:
+                st.warning("💡 Not enough probes (at least 3) hit by the CME to perform triangulation")
+
+            st.markdown("---")
