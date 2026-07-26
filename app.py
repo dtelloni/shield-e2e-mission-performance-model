@@ -1040,8 +1040,8 @@ def run_simulation(cfg):
             le_sep_local_i = epd_cfg['le_sep'] * scale_r2_i * ((cr_shock_cme_i - 1.0) / 2.0)
 
             # 4. Real flux
-            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay')
-            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, epd_cfg['le_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay')
+            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay'])
+            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, epd_cfg['le_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay'])
 
             # 5. Turbulent flux modulation
             sep_turb_he_i = shape_component(n_points, dt, f_break, p_param, epd_cfg['turb_variance'], base_seed_i + 28, pos_freqs, 1)
