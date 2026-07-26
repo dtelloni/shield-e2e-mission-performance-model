@@ -94,7 +94,7 @@ def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_
     # Fast rise and exponential decay
     if np.any(mask_sep):
         t_since_arrival = time_h[mask_sep] - t_arrival_h
-            flux[mask_sep] += f_prompt * np.exp(-t_since_arrival / decay_hours)
+        flux[mask_sep] += f_prompt * np.exp(-t_since_arrival / decay_hours)
 
     # 2. SEP peak (local shock acceleration)
     if shock_idx > 0:
