@@ -1453,19 +1453,29 @@ def plot_flatness(ax, t, flat, title):
     ax.set_ylabel(r'$Flatness$')
     ax.set_xlabel(r'$Time scale$ [min]')
 
-def plot_epd(ax, x, f_he, f_le, title, cme_bounds, shock_idx):
-    ax.plot(x, f_he, 'r-', linewidth=1.5, label='HE channel (>50 MeV)')
-    ax.plot(x, f_le, 'b-', linewidth=1.5, label='LE channel (>10 MeV)')
+def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs):
+    color = kwargs.pop('color', 'black')
+    base_label = kwargs.pop('label', '')
+    alpha = kwargs.pop('alpha', 1.0)
+    label_he = f"{base_label} HE channel (>50 MeV)" if base_label else 'HE channel (>50 MeV)'
+    label_le = f"{base_label} LE channel (>10 MeV)" if base_label else 'LE channel (>10 MeV)'
+    ax.plot(x, f_he, linestyle='-', color=color, linewidth=1.5, label=label_he, alpha=alpha, **kwargs)
+    ax.plot(x, f_le, linestyle='--', color=color, linewidth=1.5, label=label_le, alpha=alpha, **kwargs)
     ax.set_yscale('log')
     ax.set_title(title)
-    ax.set_ylabel(r'$Flux\,\,[counts cm^{-2} sr{-1} s{-1})]$')
+    ax.set_ylabel(r'$Flux\,\,[counts\,\,cm^{-2}\,\,sr^{-1}\,\,s^{-1}]$')
     ax.set_xlabel(r'$Time\,\,[h]$')
     ax.set_xlim(0, max(x))
-    if cme_bounds is not None:
+
+    if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
         ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
-    if shock_idx > 0:
-        ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME Shock')
-    ax.legend(loc='upper right', fontsize='small', framealpha=0.8)
+    if shock_idx is not None and shock_idx > 0:
+        ax.axvline(x[shock_idx], color='orange', linestyle='--', linewidth=2, label='CME shock')
+
+    handles, labels = ax.get_legend_handles_labels()
+    by_label = dict(zip(labels, handles))
+    ncol = 2 if base_label else 1
+    ax.legend(by_label.values(), by_label.keys(), loc='upper right', fontsize='small', framealpha=0.8, ncol=ncol)
 
 # ======================
 # == 5. WEB FRONT-END ==
@@ -1801,6 +1811,36 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig7)
+
+                st.markdown("---")
+
+        with tab_SEP:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig08, ax08 = plt.subplots(figsize=(10, 4))
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_epd(ax08, time_hours, sim_data['flux_he'][i], sim_data['flux_le'][i], 'SEP Event Flux (All Probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
+
+                plt.tight_layout()
+                st.pyplot(fig08)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+
+                # Time series
+                fig08, ax08 = plt.subplots(figsize=(10, 4))
+
+                plot_epd(ax08, time_hours, sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx], f'SEP Event Flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds_h'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig08)
 
                 st.markdown("---")
 
