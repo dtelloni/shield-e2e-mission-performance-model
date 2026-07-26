@@ -1721,7 +1721,7 @@ if st.session_state.get('sim_completed', False):
 
                     plot_timeseries(axs4[0,0], time_h, sim_data['n_density'][i], r'$Density$', r'$Density\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
 
-				axs4[0,1].axis('off')
+                axs4[0,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig4)
