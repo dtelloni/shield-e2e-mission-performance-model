@@ -444,7 +444,7 @@ with st.sidebar.expander("☄️ Solar Energetic Particle (SEP)", expanded=False
     st.markdown("**Low Energy (LE) channel (e.g., >10 MeV)**")
     epd_le_beta = st.number_input("LE particle speed [fraction of c]", value=0.05, step=0.01, help="Low-energy particle speed as a fraction of the speed of light")
     epd_le_bg = st.number_input("LE background flux", value=1.0, step=0.1, help="Baseline flux for low-energy particles")
-    epd_le_peak = st.number_input("LE prompt peak flux", value=1e4, format="%.1e", help="Maximum intensity of the low-energy prompt peak")
+    epd_le_peak = st.number_input("LE prompt peak flux", value=1e4, step=1e3, format="%.1e", help="Maximum intensity of the low-energy prompt peak")
     epd_le_sep = st.number_input("LE SEP peak flux (at shock)", value=5e3, step=1e2, format="%.1e", help="Local flux peak accelerated by the CME-driven shock wave")
     epd_le_decay = st.number_input("LE prompt peak decay time [h]", value=15.0, step=1.0, help="Exponential decay time for the low-energy peak")
 
