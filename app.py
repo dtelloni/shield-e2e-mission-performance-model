@@ -1793,7 +1793,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
 
                 # Spectral analysis
-                fig7, axs7 = plt.subplots12, 2, figsize=(10, 8))
+                fig7, axs7 = plt.subplots(1, 2, figsize=(10, 8))
                 fig7.suptitle(f'Power Spectral Density (PSD) & flatness of T at {r_probes[p_idx]:.2f} au')
 
                 plot_psd(axs7[0], freqs, sim_data['psd_t'][p_idx], sim_data['y_ref_t_53'][p_idx], sim_data['y_ref_t_1'][p_idx], r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
