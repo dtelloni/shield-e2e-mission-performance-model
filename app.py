@@ -1393,27 +1393,32 @@ def run_simulation(cfg):
     return time_hours, plot_freqs, tau_minutes, master_seed, sim_data
 
 # Plot definition
-def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None):
-    ax.plot(x, y, color='black', linewidth=1)
+def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None, **kwargs):
+    plot_params = {'color': 'black', 'linewidth': 1}
+    plot_params.update(kwargs)
+    ax.plot(x, y, **plot_params)
     ax.set_title(title)
     ax.set_ylabel(ylabel)
     ax.set_xlabel(r'$Time\,\,[h]$')
     ax.set_xlim(0, max(x))
-    if show_zero: ax.axhline(0, color='r', linestyle='--')
+    if show_zero: ax.axhline(0, color='r', linestyle='--', zorder=0)
     if is_log: ax.set_yscale('log')
 
-    has_labels = False
-    if cme_bounds is not None:
+    has_transients = False
+    if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
         ax.axvspan(cme_bounds[0], cme_bounds[1], color='red', alpha=0.15, label='CME')
-        has_labels = True
-    if hcs_time is not None:
+        has_transients = True
+    if hcs_time is not None and not np.isnan(hcs_time):
         ax.axvline(hcs_time, color='green', linestyle='--', linewidth=2, label='HCS crossing')
-        has_labels = True
-    if sheath_bounds is not None:
+        has_transients = True
+    if sheath_bounds is not None and len(sheath_bounds) == 2 and not np.isnan(sheath_bounds[0]):
         ax.axvspan(sheath_bounds[0], sheath_bounds[1], color='blue', alpha=0.15, label='Sheath region')
-        has_labels = True
-    if has_labels:
-        ax.legend(loc='upper right', fontsize='small', framealpha=0.8)
+        has_transients = True
+
+    if has_transients or 'label' in kwargs:
+        handles, labels = ax.get_legend_handles_labels()
+        by_label = dict(zip(labels, handles))
+        ax.legend(by_label.values(), by_label.keys(), loc='upper right', fontsize='small', framealpha=0.8)
 
 def plot_psd(ax, f, psd, ref53, ref1, title, ylabel, flg, f_break):
     ax.loglog(f, psd, color='black', linewidth=1.5)
@@ -1611,25 +1616,10 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    axs0[0,0].plot(time_h, sim_data['bx'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs0[0,1].plot(time_h, sim_data['by'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs0[1,0].plot(time_h, sim_data['bz'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs0[1,1].plot(time_h, sim_data['b'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-
-                for ax, title, ylabel in zip(axs0.flat, [r'$B_{x}$', r'$B_{y}$', r'$B_{z}$', r'$|B|$'], [r'$B_{x}\,\,[nT]$', r'$B_{y}\,\,[nT]$', r'$B_{z}\,\,[nT]$', r'$|B|\,\,[nT]$']):
-                    ax.set_title(title)
-                    ax.set_ylabel(ylabel)
-                    ax.set_xlabel(r'$Time\,\,[h]$')
-                    ax.set_xlim(0, max(time_h))
-
-                axs0[0,0].axhline(0, color='r', linestyle='--')
-                axs0[0,1].axhline(0, color='r', linestyle='--')
-                axs0[1,0].axhline(0, color='r', linestyle='--')
-
-                axs0[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs0[0,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs0[1,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs0[1,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                    plot_timeseries(axs0[0,0], time_h, sim_data['bx'][i], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs0[0,1], time_h, sim_data['by'][i], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs0[1,0], time_h, sim_data['bz'][i], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs0[1,1], time_h, sim_data['b'][i],  r'$|B|$',   r'$|B|\,\,[nT]$',   show_zero=False, color=c, label=lbl, alpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig0)
@@ -1637,7 +1627,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig0, axs0 = plt.subplots(2, 2, figsize=(10, 8))
                 fig0.suptitle(f'Magnetic field at {r_probes[p_idx]:.2f} au')
@@ -1678,24 +1668,10 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    axs2[0,0].plot(time_h, sim_data['vx'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs2[0,1].plot(time_h, sim_data['vy'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs2[1,0].plot(time_h, sim_data['vz'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-                    axs2[1,1].plot(time_h, sim_data['v'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
-
-                for ax, title, ylabel in zip(axs2.flat, [r'$V_{x}$', r'$V_{y}$', r'$V_{z}$', r'$|V|$'], [r'$V_{x}\,\,[km s^{-1}]$', r'$V_{y}\,\,[km s^{-1}]$', r'$V_{z}\,\,[km s^{-1}]$', r'$|V|\,\,[km s^{-1}]$']):
-                    ax.set_title(title)
-                    ax.set_ylabel(ylabel)
-                    ax.set_xlabel(r'$Time\,\,[h]$')
-                    ax.set_xlim(0, max(time_h))
-
-                axs2[0,1].axhline(0, color='r', linestyle='--')
-                axs2[1,0].axhline(0, color='r', linestyle='--')
-
-                axs2[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs2[0,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs2[1,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs2[1,1].legend(loc='upper right', fontsize='small', framealpha=0.8)
+                    plot_timeseries(axs2[0,0], time_h, sim_data['vx'][i], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs2[0,1], time_h, sim_data['vy'][i], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs2[1,0], time_h, sim_data['vz'][i], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs2[1,1], time_h, sim_data['v'][i],  r'$|V|$',   r'$|V|\,\,[km s^{-1}]$',   show_zero=False, color=c, label=lbl, alpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig2)
@@ -1703,7 +1679,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig2, axs2 = plt.subplots(2, 2, figsize=(10, 8))
                 fig2.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
@@ -1736,23 +1712,16 @@ if st.session_state.get('sim_completed', False):
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
                 # Time series
-                fig4, axs4 = plt.subplots(2, 2, figsize=(10, 8))
+                fig4, axs4 = plt.subplots(1, 2, figsize=(10, 8))
                 fig4.suptitle('Solar wind plasma density (all SHIELD probes)')
 
                 for i in range(num_probes):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    axs4[0,0].plot(time_h, sim_data['n_density'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    plot_timeseries(axs4[0,0], time_h, sim_data['n_density'][i], r'$Density$', r'$Density\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
 
-                for ax, title, ylabel in zip(axs4.flat, r'$Density$', r'$Density\,\,[cm^{-3}]$'):
-                    ax.set_title(title)
-                    ax.set_ylabel(ylabel)
-                    ax.set_xlabel(r'$Time\,\,[h]$')
-                    ax.set_xlim(0, max(time_h))
-
-                axs4[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs4[0,1].axis('off'); axs4[1,0].axis('off'); axs4[1,1].axis('off')
+				axs4[0,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig4)
@@ -1799,17 +1768,9 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    axs6[0,0].plot(time_h, sim_data['t_temperature'][i], color=c, linewidth=1, alpha=0.8, label=lbl)
+                    plot_timeseries(axs6[0,0], time_h, sim_data['t_temperature'][i], r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, color=c, label=lbl, alpha=0.8)
 
-                for ax, title, ylabel in zip(axs6.flat, r'$Temperature$', r'$Temperature\,\,[K]$'):
-                    ax.set_title(title)
-                    ax.set_ylabel(ylabel)
-                    ax.set_xlabel(r'$Time\,\,[h]$')
-                    ax.set_xlim(0, max(time_h))
-
-                axs6[0,0].set_yscale('log')
-                axs6[0,0].legend(loc='upper right', fontsize='small', framealpha=0.8)
-                axs6[0,1].axis('off'); axs6[1,0].axis('off'); axs6[1,1].axis('off')
+                axs6[0,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig6)
@@ -1832,12 +1793,12 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
 
                 # Spectral analysis
-                fig7, axs6 = plt.subplots(2, 2, figsize=(10, 8))
+                fig7, axs7 = plt.subplots(2, 2, figsize=(10, 8))
                 fig7.suptitle(f'Power Spectral Density (PSD) & flatness of T at {r_probes[p_idx]:.2f} au')
 
-                plot_psd(axs6[0,0], freqs, sim_data['psd_t'][p_idx], sim_data['y_ref_t_53'][p_idx], sim_data['y_ref_t_1'][p_idx], r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
-                plot_flatness(axs6[0,1], taus, sim_data['flatness_t'][p_idx], r'$Flatness$')
-                axs6[1,0].axis('off'); axs6[1,1].axis('off')
+                plot_psd(axs7[0,0], freqs, sim_data['psd_t'][p_idx], sim_data['y_ref_t_53'][p_idx], sim_data['y_ref_t_1'][p_idx], r'$PSD$', r'$PSD\,\,[K^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
+                plot_flatness(axs7[0,1], taus, sim_data['flatness_t'][p_idx], r'$Flatness$')
+                axs7[1,0].axis('off'); axs7[1,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig7)
