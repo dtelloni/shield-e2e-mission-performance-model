@@ -99,10 +99,12 @@ def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_
     # 2. SEP peak (local shock acceleration)
     if shock_idx > 0:
         t_shock_h = shock_idx * dt / 3600.0
+        t_diff = time_h - t_shock_h
 
-		# Typical width of the SEP peak
-        sep_width_h = 2.0
-        flux += f_sep * np.exp(-np.abs(time_h - t_shock_h) / sep_width_h)
+		# Typical width of the SEP peak before and after the CME-driven shock
+        sep_width_upstream_h = 1.5
+        sep_width_downstream_h = 4.0
+        flux += f_sep * np.where(t_diff < 0, np.exp(t_diff / sep_width_upstream_h), np.exp(-t_diff / sep_width_downstream_h))
 
     return flux
 
@@ -435,15 +437,15 @@ with st.sidebar.expander("☄️ Solar Energetic Particle (SEP)", expanded=False
 
     st.markdown("**High Energy (HE) channel (e.g., >50 MeV)**")
     epd_he_beta = st.number_input("HE particle speed [fraction of c]", value=0.30, step=0.05, help="High-energy particle speed as a fraction of the speed of light")
-    epd_he_bg = st.number_input("HE background flux", value=0.1, help="Baseline flux for high-energy particles")
-    epd_he_peak = st.number_input("HE prompt peak flux", value=1e3, format="%.1e", help="Maximum intensity of the highly energetic prompt peak")
+    epd_he_bg = st.number_input("HE background flux", value=0.1, step=0.01, help="Baseline flux for high-energy particles")
+    epd_he_peak = st.number_input("HE prompt peak flux", value=1e3, step=1e2, format="%.1e", help="Maximum intensity of the highly energetic prompt peak")
     epd_he_decay = st.number_input("HE prompt peak decay time [h]", value=10.0, step=1.0, help="Exponential decay time for the high-energy peak")
 
     st.markdown("**Low Energy (LE) channel (e.g., >10 MeV)**")
     epd_le_beta = st.number_input("LE particle speed [fraction of c]", value=0.05, step=0.01, help="Low-energy particle speed as a fraction of the speed of light")
-    epd_le_bg = st.number_input("LE background flux", value=1.0, help="Baseline flux for low-energy particles")
+    epd_le_bg = st.number_input("LE background flux", value=1.0, step=0.1, help="Baseline flux for low-energy particles")
     epd_le_peak = st.number_input("LE prompt peak flux", value=1e4, format="%.1e", help="Maximum intensity of the low-energy prompt peak")
-    epd_le_sep = st.number_input("LE SEP peak flux (at shock)", value=5e3, format="%.1e", help="Local flux peak accelerated by the CME-driven shock wave")
+    epd_le_sep = st.number_input("LE SEP peak flux (at shock)", value=5e3, step=1e2, format="%.1e", help="Local flux peak accelerated by the CME-driven shock wave")
     epd_le_decay = st.number_input("LE prompt peak decay time [h]", value=15.0, step=1.0, help="Exponential decay time for the low-energy peak")
 
 # Expander: instruments specifications
@@ -1464,8 +1466,8 @@ def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs
     alpha = kwargs.pop('alpha', 1.0)
     label_he = f"{base_label} HE channel (>50 MeV)" if base_label else 'HE channel (>50 MeV)'
     label_le = f"{base_label} LE channel (>10 MeV)" if base_label else 'LE channel (>10 MeV)'
-    ax.plot(x, f_he, linestyle='-', color=color, linewidth=1.5, label=label_he, alpha=alpha, **kwargs)
-    ax.plot(x, f_le, linestyle='--', color=color, linewidth=1.5, label=label_le, alpha=alpha, **kwargs)
+    ax.plot(x, f_he, color=color, linewidth=1.5, label=label_he, alpha=alpha, **kwargs)
+    ax.plot(x, f_le, color=color, linewidth=0.5, label=label_le, alpha=alpha, **kwargs)
     ax.set_yscale('log')
     ax.set_title(title)
     ax.set_ylabel(r'$Flux\,\,[counts\,\,cm^{-2}\,\,sr^{-1}\,\,s^{-1}]$')
