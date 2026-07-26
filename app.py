@@ -77,7 +77,7 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
 
     return data_acquired
 
-def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_sep, decay_hours):
+def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_sep, decay_hours, sep_width_upstream, sep_width_downstream):
     """Physical flux profile of a Solar Energetic Particle (SEP) event for a given energy channel"""
     flux = np.ones_like(t_array) * f_bg
 
@@ -101,10 +101,7 @@ def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_
         t_shock_h = shock_idx * dt / 3600.0
         t_diff = time_h - t_shock_h
 
-		# Typical width of the SEP peak before and after the CME-driven shock
-        sep_width_upstream_h = 1.5
-        sep_width_downstream_h = 4.0
-        flux += f_sep * np.where(t_diff < 0, np.exp(t_diff / sep_width_upstream_h), np.exp(-t_diff / sep_width_downstream_h))
+        flux += f_sep * np.where(t_diff < 0, np.exp(t_diff / sep_width_upstream), np.exp(-t_diff / sep_width_downstream))
 
     return flux
 
@@ -446,7 +443,9 @@ with st.sidebar.expander("☄️ Solar Energetic Particle (SEP)", expanded=False
     epd_le_bg = st.number_input("LE background flux", value=1.0, step=0.1, help="Baseline flux for low-energy particles")
     epd_le_peak = st.number_input("LE prompt peak flux", value=1e4, step=1e3, format="%.1e", help="Maximum intensity of the low-energy prompt peak")
     epd_le_sep = st.number_input("LE SEP peak flux (at shock)", value=5e3, step=1e2, format="%.1e", help="Local flux peak accelerated by the CME-driven shock wave")
-    epd_le_decay = st.number_input("LE prompt peak decay time [h]", value=15.0, step=1.0, help="Exponential decay time for the low-energy peak")
+    epd_le_decay = st.number_input("LE prompt peak decay time [h]", value=15.0, step=1.0, help="Exponential decay time for the low-energy prompt peak")
+    epd_le_sep_rise = st.number_input("LE SEP peak rise time [h]", value=1.5, step=0.1, min_value=0.1, help="Exponential rise time for the Local flux peak accelerated by the CME-driven shock wave")
+    epd_le_sep_decay = st.number_input("LE SEP peak decay time [h]", value=4.0, step=0.1, min_value=0.1, help="Exponential decay time for the Local flux peak accelerated by the CME-driven shock wave")
 
 # Expander: instruments specifications
 with st.sidebar.expander("🎛️ Instruments specifications", expanded=False):
@@ -498,7 +497,7 @@ cfg = {
     'epd': {
         'turb_variance': epd_turb,
         'he_beta': epd_he_beta, 'he_bg': epd_he_bg, 'he_peak': epd_he_peak, 'he_decay': epd_he_decay,
-        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_sep': epd_le_sep, 'le_decay': epd_le_decay
+        'le_beta': epd_le_beta, 'le_bg': epd_le_bg, 'le_peak': epd_le_peak, 'le_sep': epd_le_sep, 'le_decay': epd_le_decay, 'epd_le_sep_rise': epd_le_sep_rise, 'epd_le_sep_decay': epd_le_sep_decay
     },
     'instruments': {
         'mag_adc': mag_adc, 'mag_noise': mag_noise, 'mag_cutoff': mag_cutoff, 'mag_fsr': mag_fsr,
@@ -1041,8 +1040,8 @@ def run_simulation(cfg):
             le_sep_local_i = epd_cfg['le_sep'] * scale_r2_i * ((cr_shock_cme_i - 1.0) / 2.0)
 
             # 4. Real flux
-            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'])
-            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, epd_cfg['le_decay'])
+            flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay')
+            flux_le_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, le_delay_hours_i, epd_cfg['le_bg'], le_peak_local_i, le_sep_local_i, epd_cfg['le_decay'], epd_cfg['epd_le_sep_rise'], epd_cfg['epd_le_sep_decay')
 
             # 5. Turbulent flux modulation
             sep_turb_he_i = shape_component(n_points, dt, f_break, p_param, epd_cfg['turb_variance'], base_seed_i + 28, pos_freqs, 1)
