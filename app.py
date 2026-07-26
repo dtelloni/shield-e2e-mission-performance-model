@@ -1015,7 +1015,8 @@ def run_simulation(cfg):
         epd_cfg = cfg['epd']
         c_km_s = 299792.458
 
-        if cme_launch_idx_global >= 0:
+        cme_launch_idx_global = 40
+        if cme_launch_idx_global > 0:
             # 1. Path length (Parker's spiral)
             v_mean_i = np.mean(v_sw_profile_i)
             a_i = bg['omega_sun'] / v_mean_i
