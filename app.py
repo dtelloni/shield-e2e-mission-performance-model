@@ -1710,7 +1710,7 @@ if st.session_state.get('sim_completed', False):
 
                 # Spectral analysis
                 fig1, axs1 = plt.subplots(2, 2, figsize=(10, 8))
-                fig1.suptitle(f'Power Spectral Density (PSD), magnetic compressibility & flatness of B at {r_probes[p_idx]:.2f} au')
+                fig1.suptitle(f'Power Spectral Density (PSD), flatness & magnetic compressibility of B at {r_probes[p_idx]:.2f} au')
 
                 plot_psd(axs1[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
                 plot_flatness(axs1[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
@@ -1875,13 +1875,13 @@ if st.session_state.get('sim_completed', False):
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
                 # Time series
-                fig08, ax08 = plt.subplots(figsize=(10, 4))
+                fig08, axs08 = plt.subplots(figsize=(10, 4))
 
                 for i in range(num_probes):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    plot_epd(ax08, time_h, sim_data['flux_he'][i], sim_data['flux_le'][i], 'SEP event flux (all SHIELD probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
+                    plot_epd(axs08, time_h, sim_data['flux_he'][i], sim_data['flux_le'][i], 'SEP event flux (all SHIELD probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig08)
@@ -1891,9 +1891,9 @@ if st.session_state.get('sim_completed', False):
                 p_idx = int(selected_probe.split(" ")[1]) - 1
 
                 # Time series
-                fig08, ax08 = plt.subplots(figsize=(10, 4))
+                fig08, axs08 = plt.subplots(figsize=(10, 4))
 
-                plot_epd(ax08, time_h, sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx], f'SEP event flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
+                plot_epd(axs08, time_h, sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx], f'SEP event flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig08)
@@ -1902,12 +1902,189 @@ if st.session_state.get('sim_completed', False):
 
     with tab_main_2:
         tab_B_acq, tab_V_acq, tab_N_acq, tab_T_acq, tab_SEP_acq = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
+
+        with tab_B_acq:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig09, axs09 = plt.subplots(2, 2, figsize=(10, 8))
+                fig09.suptitle('Aqcuired magnetic field (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_timeseries(axs09[0,0], time_h, sim_data['bx_acq'][i], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs09[0,1], time_h, sim_data['by_acq'][i], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs09[1,0], time_h, sim_data['bz_acq'][i], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs09[1,1], time_h, sim_data['b_acq'][i],  r'$|B|$',   r'$|B|\,\,[nT]$',   show_zero=False, color=c, label=lbl, alpha=0.8)
+
+                plt.tight_layout()
+                st.pyplot(fig09)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+
+                # Time series
+                fig09, axs09 = plt.subplots(2, 2, figsize=(10, 8))
+                fig09.suptitle(f'Aqcuired magnetic field at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs09[0,0], time_h, sim_data['bx_acq'][p_idx], r'$B_{x}$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs09[0,1], time_h, sim_data['by_acq'][p_idx], r'$B_{y}$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs09[1,0], time_h, sim_data['bz_acq'][p_idx], r'$B_{z}$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs09[1,1], time_h, sim_data['b_acq'][p_idx], r'$|B|$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig09)
+
+        with tab_V_acq:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig10, axs10 = plt.subplots(2, 2, figsize=(10, 8))
+                fig10.suptitle('Acquired solar wind plasma velocity (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_timeseries(axs10[0,0], time_h, sim_data['vx_acq'][i], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs10[0,1], time_h, sim_data['vy_acq'][i], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs10[1,0], time_h, sim_data['vz_acq'][i], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs10[1,1], time_h, sim_data['v_acq'][i],  r'$|V|$',   r'$|V|\,\,[km s^{-1}]$',   show_zero=False, color=c, label=lbl, alpha=0.8)
+
+                plt.tight_layout()
+                st.pyplot(fig10)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+
+                # Time series
+                fig10, axs10 = plt.subplots(2, 2, figsize=(10, 8))
+                fig10.suptitle(f'Acquired solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs10[0,0], time_h, sim_data['vx_acq'][p_idx], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs10[0,1], time_h, sim_data['vy_acq'][p_idx], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs10[1,0], time_h, sim_data['vz_acq'][p_idx], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs10[1,1], time_h, sim_data['v_acq'][p_idx], r'$|V|$', r'$|V|\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig10)
+
+                st.markdown("---")
+
+        with tab_N_acq:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig11, axs11 = plt.subplots(1, 2, figsize=(10, 4))
+                fig11.suptitle('Acquired solar wind plasma density (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_timeseries(axs11[0], time_h, sim_data['n_density_acq'][i], r'$Density$', r'$Density\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+
+                axs11[1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig11)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
+                # Time series
+                fig11, axs11 = plt.subplots(1, 2, figsize=(10, 4))
+                fig11.suptitle(f'Acquired solar wind plasma density at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs11[0], time_h, sim_data['n_density_acq'][p_idx], r'$Density$', r'$Density\,\,[cm^{-3}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                axs11[1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig11)
+
+                st.markdown("---")
+
+        with tab_T_acq:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig12, axs12 = plt.subplots(1, 2, figsize=(10, 4))
+                fig12.suptitle('Acquired solar wind plasma temperature (all SHIELD probes)')
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_timeseries(axs12[0], time_h, sim_data['t_temperature_acq'][i], r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, color=c, label=lbl, alpha=0.8)
+
+                axs12[1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig12)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+                
+                # Time series
+                fig12, axs12 = plt.subplots(1, 2, figsize=(10, 4))
+                fig12.suptitle(f'Acquired solar wind plasma temperature at {r_probes[p_idx]:.2f} au')
+
+                plot_timeseries(axs12[0], time_h, sim_data['t_temperature_acq'][p_idx], r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                axs12[1].axis('off')
+
+                plt.tight_layout()
+                st.pyplot(fig12)
+
+                st.markdown("---")
+
+        with tab_SEP_acq:
+            if selected_probe == "All probes":
+                colors = cm.rainbow(np.linspace(0, 1, num_probes))
+
+                # Time series
+                fig13, axs13 = plt.subplots(figsize=(10, 4))
+
+                for i in range(num_probes):
+                    c = colors[i]
+                    lbl = f"Probe {i+1}"
+
+                    plot_epd(axs13, time_h, sim_data['flux_he_acq'][i], sim_data['flux_le_acq'][i], 'Acquired SEP event flux (all SHIELD probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
+
+                plt.tight_layout()
+                st.pyplot(fig13)
+
+                st.markdown("---")
+            else:
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+
+                # Time series
+                fig13, axs13 = plt.subplots(figsize=(10, 4))
+
+                plot_epd(axs13, time_h, sim_data['flux_he_acq'][p_idx], sim_data['flux_le_acq'][p_idx], f'Acquired SEP event flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig13)
+
+                st.markdown("---")
+
     with tab_main_3:
         tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
     with tab_main_4:
-        tab_cme_det, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+        tab_cme_det, tab_cme_dir, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "CME direction estimation", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
 
-        with tab_cme_det:
+        with tab_cme_dir:
             st.markdown("### 🎯 CME Direction Estimation (Timing Analysis)")
             st.markdown("**Estimation of the CME propagation angle using the scaled-averaged magnetic helicity peaks across the SHIELD constellatio**")
 
