@@ -1595,7 +1595,7 @@ if st.session_state.get('sim_completed', False):
 
         if len(valid_probes) >= 3:
             t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
-            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b-', linewidth=1.5, label='CME axis (estimated)')
+            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b--', linewidth=1.5, label='CME axis (estimated)')
 
     ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
     ax_orb.set_yticks([0.5, 1.0, 1.5])
