@@ -1825,7 +1825,7 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    plot_epd(ax08, time_hours, sim_data['flux_he'][i], sim_data['flux_le'][i], 'SEP Event Flux (All Probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
+                    plot_epd(ax08, time_h, sim_data['flux_he'][i], sim_data['flux_le'][i], 'SEP Event Flux (All Probes)', cme_bounds=None, shock_idx=None, color=c, label=lbl, alpha=0.8)
 
                 plt.tight_layout()
                 st.pyplot(fig08)
@@ -1837,7 +1837,7 @@ if st.session_state.get('sim_completed', False):
                 # Time series
                 fig08, ax08 = plt.subplots(figsize=(10, 4))
 
-                plot_epd(ax08, time_hours, sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx], f'SEP Event Flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
+                plot_epd(ax08, time_h, sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx], f'SEP Event Flux at {r_probes[p_idx]:.2f} au', cme_bounds=sim_data['cme_bounds'][p_idx], shock_idx=sim_data['epd_shock_idx'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig08)
