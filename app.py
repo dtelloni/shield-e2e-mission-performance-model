@@ -1031,7 +1031,8 @@ def run_simulation(cfg):
             le_peak_local_i = epd_cfg['le_peak'] * scale_r2_i
 
             # SEP peak at the shock front on the SHIELD probes
-            le_sep_local_i = epd_cfg['le_sep'] * scale_r2_i * ((cr_shock_cme_i - 1.0) / 2.0)
+            cr_safe = max(0.0, cr_shock_cme_i - 1.0)
+            le_sep_local_i = epd_cfg.get('le_sep', 0.0) * scale_r2_i * (cr_safe / 2.0)
 
             # 4. Real flux
             flux_he_real_i = generate_sep_profile(t_array, dt, cme_launch_idx_global, epd_shock_idx_i, he_delay_hours_i, epd_cfg['he_bg'], he_peak_local_i, 0.0, epd_cfg['he_decay'])
