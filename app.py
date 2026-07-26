@@ -725,7 +725,16 @@ def run_simulation(cfg):
         # Flare onset time
         t_transit_1au_sec = (1.0 * au_to_km) / v0_cme
         cme_launch_sec_global = shock_cme_sec_1au - t_transit_1au_sec
-        cme_launch_idx_global = max(0, int(cme_launch_sec_global / dt))
+#        cme_launch_idx_global = max(0, int(cme_launch_sec_global / dt))
+        cme_launch_idx_global = int(cme_launch_sec_global / dt)
+
+        st.sidebar.markdown("---")
+        st.sidebar.error(f"**🛠 DEBUG CME LAUNCH**\n\n"
+                         f"V0 CME: `{v0_cme:.1f} km/s`\n\n"
+                         f"Shock at 1 AU: `{shock_cme_sec_1au/3600:.1f} h`\n\n"
+                         f"Transit Time: `{t_transit_1au_sec/3600:.1f} h`\n\n"
+                         f"Launch Time (True): `{cme_launch_sec_global/3600:.1f} h`\n\n"
+                         f"**Launch Index**: `{cme_launch_idx_global}`")
 
         # Statistical drag parameters from the literature
         mean_drag_fast, std_drag_fast = 1.39e-7, 0.45e-7
