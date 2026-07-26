@@ -79,25 +79,30 @@ def apply_sensor_transfer_function(data, dt, cutoff_hz, noise_sigma, adc_bits, f
 
 def generate_sep_profile(t_array, dt, cme_launch_idx, shock_idx, delay_hours, f_bg, f_prompt, f_sep, decay_hours):
     """Physical flux profile of a Solar Energetic Particle (SEP) event for a given energy channel"""
-    time_h = t_array * dt / 3600.0
     flux = np.ones_like(t_array) * f_bg
 
-    if cme_launch_idx > 0:
-        t_launch_h = cme_launch_idx * dt / 3600.0
-        t_arrival_h = t_launch_h + delay_hours
+    time_h = t_array * dt / 3600.0
+    t_launch_h = cme_launch_idx * dt / 3600.0
+    t_arrival_h = t_launch_h + delay_hours
 
-        # 1. Prompt Peak (flare acceleration)
-        # Fast rise and exponential decay
-        for i, t in enumerate(time_h):
-            if t >= t_arrival_h:
-                flux[i] += f_prompt * np.exp(-(t - t_arrival_h) / decay_hours)
+    mask_sep = time_h >= t_arrival_h
 
-        # 2. SEP peak (local shock acceleration)
-        if shock_idx > 0:
-            t_shock_h = shock_idx * dt / 3600.0
-			# Typical width of the SEP peak
-            sep_width_h = 2.0
-            flux += f_sep * np.exp(-np.abs(time_h - t_shock_h) / sep_width_h)
+    if np.any(mask_sep):
+        t_since_arrival = time_h[mask_sep] - t_arrival_h
+
+    # 1. Prompt Peak (flare acceleration)
+    # Fast rise and exponential decay
+    if np.any(mask_sep):
+        t_since_arrival = time_h[mask_sep] - t_arrival_h
+            flux[mask_sep] += f_prompt * np.exp(-t_since_arrival / decay_hours)
+
+    # 2. SEP peak (local shock acceleration)
+    if shock_idx > 0:
+        t_shock_h = shock_idx * dt / 3600.0
+
+		# Typical width of the SEP peak
+        sep_width_h = 2.0
+        flux += f_sep * np.exp(-np.abs(time_h - t_shock_h) / sep_width_h)
 
     return flux
 
@@ -725,16 +730,7 @@ def run_simulation(cfg):
         # Flare onset time
         t_transit_1au_sec = (1.0 * au_to_km) / v0_cme
         cme_launch_sec_global = shock_cme_sec_1au - t_transit_1au_sec
-#        cme_launch_idx_global = max(0, int(cme_launch_sec_global / dt))
         cme_launch_idx_global = int(cme_launch_sec_global / dt)
-
-        st.sidebar.markdown("---")
-        st.sidebar.error(f"**🛠 DEBUG CME LAUNCH**\n\n"
-                         f"V0 CME: `{v0_cme:.1f} km/s`\n\n"
-                         f"Shock at 1 AU: `{shock_cme_sec_1au/3600:.1f} h`\n\n"
-                         f"Transit Time: `{t_transit_1au_sec/3600:.1f} h`\n\n"
-                         f"Launch Time (True): `{cme_launch_sec_global/3600:.1f} h`\n\n"
-                         f"**Launch Index**: `{cme_launch_idx_global}`")
 
         # Statistical drag parameters from the literature
         mean_drag_fast, std_drag_fast = 1.39e-7, 0.45e-7
@@ -1024,8 +1020,7 @@ def run_simulation(cfg):
         epd_cfg = cfg['epd']
         c_km_s = 299792.458
 
-        cme_launch_idx_global = 40
-        if cme_launch_idx_global > 0:
+        if cfg['flags']['flux_rope'].lower() == 'y':
             # 1. Path length (Parker's spiral)
             v_mean_i = np.mean(v_sw_profile_i)
             a_i = bg['omega_sun'] / v_mean_i
