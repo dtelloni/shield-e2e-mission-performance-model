@@ -2369,7 +2369,7 @@ if st.session_state.get('sim_completed', False):
                     hm_2d = sim_data['hm_dl'][p_idx],
                     scale_avg_hm = sim_data['scale_avg_hm_dl'][p_idx],
                     small_scale_h = small_scale_h,
-                    large_scale_h = large_scale_h
+                    large_scale_h = large_scale_h,
                     cme_bounds = sim_data['cme_bounds'][p_idx],
                     title = f'Magnetic helicity spectrogram at {r_probes[p_idx]:.2f} au'
                 )
