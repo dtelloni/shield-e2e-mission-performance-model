@@ -1434,12 +1434,12 @@ def run_simulation(cfg):
         'y_ref_t_53_dl': np.array(y_ref_t_53_dl_probes), 'y_ref_t_1_dl': np.array(y_ref_t_1_dl_probes),
 
         'hm': np.array(hm_probes), 'scale_avg_hm': np.array(scale_avg_hm_probes),
-        'hm_dl': np.array(hm_dl_probes), 'scale_avg_hm_dl_probes': np.array(scale_avg_hm_dl_probes),
+        'hm_dl': np.array(hm_dl_probes), 'scale_avg_hm_dl': np.array(scale_avg_hm_dl_probes),
 
         'metrics': np.array(metrics_list_probes)
     }
 
-    return time_hours, plot_freqs, tau_minutes, master_seed, sim_data
+    return time_hours, plot_freqs, tau_minutes, scale_h_wavelet, master_seed, sim_data
 
 # Plot definition
 def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None, **kwargs):
@@ -1485,6 +1485,14 @@ def plot_psd(ax, f, psd, ref53, ref1, title, ylabel, flg, f_break):
     ax.set_ylabel(ylabel)
     ax.set_xlabel(r'$Frequency\,\,[Hz]$')
 
+def plot_flatness(ax, t, flat, title):
+    ax.semilogx(t, flat, 'ko', markersize=4)
+    ax.axhline(3.0, color='b', linestyle='--')
+    ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
+    ax.set_title(title)
+    ax.set_ylabel(r'$Flatness$')
+    ax.set_xlabel(r'$Time scale$ [min]')
+
 def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.loglog(f, mag_comp, 'k-')
     mean_comp = np.mean(mag_comp)
@@ -1493,14 +1501,6 @@ def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.set_title(title)
     ax.set_ylabel(r'$C$')
     ax.set_xlabel(r'$Frequency\,\,[Hz]$')
-
-def plot_flatness(ax, t, flat, title):
-    ax.semilogx(t, flat, 'ko', markersize=4)
-    ax.axhline(3.0, color='b', linestyle='--')
-    ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
-    ax.set_title(title)
-    ax.set_ylabel(r'$Flatness$')
-    ax.set_xlabel(r'$Time scale$ [min]')
 
 def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs):
     color = kwargs.pop('color', 'black')
@@ -1526,6 +1526,47 @@ def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs
     ncol = 2 if base_label else 1
     ax.legend(by_label.values(), by_label.keys(), loc='lower left', fontsize='small', framealpha=0.8, ncol=ncol)
 
+def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_h, large_scale_h, cme_bounds=None):
+    log_scales_h = np.log2(scale_h)
+
+    levels = 50
+    max_hm = np.nanmax(np.abs(hm_2d))
+    contour_levels = np.linspace(-max_hm, max_hm, levels)
+
+    fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(10, 8), gridspec_kw={'height_ratios': [2, 1]})
+
+    # Top panel
+    cf = ax_top.contourf(time_h, log_scales_h, hm_2d, levels=contour_levels, cmap='RdBu_r', vmin=-max_hm, vmax=max_hm)
+    ax_top.set_ylim(np.log2(large_scale_h), np.log2(small_scale_h))
+
+    y_ticks_val = [4, 8, 16, 32, 64]
+    ax_top.set_yticks(np.log2(y_ticks_val))
+    ax_top.set_yticklabels(y_ticks_val)
+
+    ax_top.set_ylabel(r'$Scale\,\,[h]$')
+    ax_top.set_title(r'$Magnetic\,\,helicity\,\,spectrogram$')
+    ax_top.set_xlim(min(time_h), max(time_h))
+
+    cbar = fig.colorbar(cf, ax=ax_top, location='top', pad=0.08)
+    cbar.set_label(r'$H_{m}\,\,[nT^{2}\,\,s\,\,Hz^{-8/3}]$')
+
+    # CME bounds
+    if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
+        t_start, t_end = cme_bounds
+        ax_top.axvline(t_start, color='k', linestyle='--', linewidth=2)
+        ax_top.axvline(t_end, color='k', linestyle='--', linewidth=2)
+        ax_bot.axvline(t_start, color='k', linestyle='--', linewidth=2)
+        ax_bot.axvline(t_end, color='k', linestyle='--', linewidth=2)
+
+    # Bottom panel
+    ax_bot.plot(time_h, scale_avg_hm, 'k-')
+    ax_bot.axhline(0, color='r', linestyle='--')
+    ax_bot.set_xlim(min(time_h), max(time_h))
+    ax_bot.set_xlabel(r'$Time\,\,[h]$')
+    ax_bot.set_ylabel(f'$Scale-avg\,\,H_m$\n{int(small_scale_h)}$-${int(large_scale_h)} $h$')
+
+    return, fig
+
 # ======================
 # == 5. WEB FRONT-END ==
 # ======================
@@ -1546,6 +1587,7 @@ if st.button("Run simulation", type="primary"):
         st.session_state['time_h'] = time_h
         st.session_state['freqs'] = freqs
         st.session_state['taus'] = taus
+        st.session_state['scale_h'] = scale_h
         st.session_state['used_seed'] = used_seed
         st.session_state['sim_data'] = sim_data
 
@@ -1556,6 +1598,7 @@ if st.session_state.get('sim_completed', False):
     time_h = st.session_state['time_h']
     freqs = st.session_state['freqs']
     taus = st.session_state['taus']
+    st.session_state['scale_h'] = scale_h
     used_seed = st.session_state['used_seed']
     sim_data = st.session_state['sim_data']
 
@@ -2311,9 +2354,28 @@ if st.session_state.get('sim_completed', False):
                 st.pyplot(fig22)
 
                 st.markdown("---")
- 
+
     with tab_main_4:
         tab_cme_det, tab_cme_dir, tab_AI_TT_pred, tab_AI_DST_pred = st.tabs(["CME detection", "CME direction estimation", "AI-based prediction of CME transit time", "AI-based prediction of CME geo-effectiveness"])
+
+        with tab_cme_det:
+            if selected_probe != "All probes":
+                p_idx = int(selected_probe.split(" ")[1]) - 1
+
+                # Magnetic helicity contour
+                fig_hm = plot_helicity_spectrogram(
+                    time_h = time_h,
+                    scale_h = scale_h,
+                    hm_2d = sim_data['hm_dl'][p_idx],
+                    scale_avg_hm = sim_data['scale_avg_hm_dl'][p_idx],
+                    small_scale_h = small_scale_h,
+                    large_scale_h = large_scale_h
+                    cme_bounds = sim_data['cme_bounds'][p_idx],
+                    title = f'Magnetic helicity spectrogram at {r_probes[p_idx]:.2f} au'
+                )
+
+                st.pyplot(fig_hm)
+                st.markdown("---")
 
         with tab_cme_dir:
             st.markdown("### 🎯 CME Direction Estimation (Timing Analysis)")
@@ -2322,7 +2384,7 @@ if st.session_state.get('sim_completed', False):
             valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
 
             if len(valid_probes) >= 3:
-                t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
+                t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm_dl'], r_probes, lon_probes)
 
                 phi_true = cfg['cme']['phi_cme_deg'] % 360
                 angular_error = abs(phi_true - phi_est)
