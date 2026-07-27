@@ -1526,7 +1526,7 @@ def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs
     ncol = 2 if base_label else 1
     ax.legend(by_label.values(), by_label.keys(), loc='lower left', fontsize='small', framealpha=0.8, ncol=ncol)
 
-def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_h, large_scale_h, cme_bounds=None):
+def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_h, large_scale_h, cme_bounds=None, title=r'$Magnetic\,\,helicity\,\,spectrogram$'):
     log_scales_h = np.log2(scale_h)
 
     levels = 50
@@ -1544,7 +1544,7 @@ def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_
     ax_top.set_yticklabels(y_ticks_val)
 
     ax_top.set_ylabel(r'$Scale\,\,[h]$')
-    ax_top.set_title(r'$Magnetic\,\,helicity\,\,spectrogram$')
+    ax_top.set_title(title)
     ax_top.set_xlim(min(time_h), max(time_h))
 
     cbar = fig.colorbar(cf, ax=ax_top, location='top', pad=0.08)
