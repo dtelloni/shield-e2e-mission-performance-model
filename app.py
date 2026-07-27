@@ -347,47 +347,6 @@ def cme_direction_estimate(time_h, helicity_data, r_probes, lon_probes):
 
     return t_peaks, phi_est_deg
 
-def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_h, large_scale_h, cme_bounds=None):
-    log_scales_h = np.log2(scale_h)
-
-    levels = 50
-    max_hm = np.nanmax(np.abs(hm_2d))
-    contour_levels = np.linspace(-max_hm, max_hm, levels)
-
-    fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(10, 8), gridspec_kw={'height_ratios': [2, 1]})
-
-    # Top panel
-    cf = ax_top.contourf(time_h, log_scales_h, hm_2d, levels=contour_levels, cmap='RdBu_r', vmin=-max_hm, vmax=max_hm)
-    ax_top.set_ylim(np.log2(large_scale_h), np.log2(small_scale_h))
-
-    y_ticks_val = [4, 8, 16, 32, 64]
-    ax_top.set_yticks(np.log2(y_ticks_val))
-    ax_top.set_yticklabels(y_ticks_val)
-
-    ax_top.set_ylabel(r'$Scale\,\,[h]$')
-    ax_top.set_title(r'$Magnetic\,\,helicity\,\,spectrogram$')
-    ax_top.set_xlim(min(time_h), max(time_h))
-
-    cbar = fig.colorbar(cf, ax=ax_top, location='top', pad=0.08)
-    cbar.set_label(r'$H_{m}\,\,[nT^{2}\,\,s\,\,Hz^{-8/3}]$')
-
-    # CME bounds
-    if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
-        t_start, t_end = cme_bounds
-        ax_top.axvline(t_start, color='k', linestyle='--', linewidth=2)
-        ax_top.axvline(t_end, color='k', linestyle='--', linewidth=2)
-        ax_bot.axvline(t_start, color='k', linestyle='--', linewidth=2)
-        ax_bot.axvline(t_end, color='k', linestyle='--', linewidth=2)
-
-    # Bottom panel
-    ax_bot.plot(time_h, scale_avg_hm, 'k-')
-    ax_bot.axhline(0, color='r', linestyle='--')
-    ax_bot.set_xlim(min(time_h), max(time_h))
-    ax_bot.set_xlabel(r'$Time\,\,[h]$')
-    ax_bot.set_ylabel(f'$Scale-avg\,\,H_m$\n{int(small_scale_h)}$-${int(large_scale_h)} $h$')
-
-    return, fig
-
 # =======================
 # == 3. USER INTERFACE ==
 # =======================
@@ -1483,6 +1442,47 @@ def run_simulation(cfg):
     return time_hours, plot_freqs, tau_minutes, scale_h_wavelet, master_seed, sim_data
 
 # Plot definition
+def plot_helicity_spectrogram(time_h, scale_h, hm_2d, scale_avg_hm, small_scale_h, large_scale_h, cme_bounds=None):
+    log_scales_h = np.log2(scale_h)
+
+    levels = 50
+    max_hm = np.nanmax(np.abs(hm_2d))
+    contour_levels = np.linspace(-max_hm, max_hm, levels)
+
+    fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(10, 8), gridspec_kw={'height_ratios': [2, 1]})
+
+    # Top panel
+    cf = ax_top.contourf(time_h, log_scales_h, hm_2d, levels=contour_levels, cmap='RdBu_r', vmin=-max_hm, vmax=max_hm)
+    ax_top.set_ylim(np.log2(large_scale_h), np.log2(small_scale_h))
+
+    y_ticks_val = [4, 8, 16, 32, 64]
+    ax_top.set_yticks(np.log2(y_ticks_val))
+    ax_top.set_yticklabels(y_ticks_val)
+
+    ax_top.set_ylabel(r'$Scale\,\,[h]$')
+    ax_top.set_title(r'$Magnetic\,\,helicity\,\,spectrogram$')
+    ax_top.set_xlim(min(time_h), max(time_h))
+
+    cbar = fig.colorbar(cf, ax=ax_top, location='top', pad=0.08)
+    cbar.set_label(r'$H_{m}\,\,[nT^{2}\,\,s\,\,Hz^{-8/3}]$')
+
+    # CME bounds
+    if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
+        t_start, t_end = cme_bounds
+        ax_top.axvline(t_start, color='k', linestyle='--', linewidth=2)
+        ax_top.axvline(t_end, color='k', linestyle='--', linewidth=2)
+        ax_bot.axvline(t_start, color='k', linestyle='--', linewidth=2)
+        ax_bot.axvline(t_end, color='k', linestyle='--', linewidth=2)
+
+    # Bottom panel
+    ax_bot.plot(time_h, scale_avg_hm, 'k-')
+    ax_bot.axhline(0, color='r', linestyle='--')
+    ax_bot.set_xlim(min(time_h), max(time_h))
+    ax_bot.set_xlabel(r'$Time\,\,[h]$')
+    ax_bot.set_ylabel(f'$Scale-avg\,\,H_m$\n{int(small_scale_h)}$-${int(large_scale_h)} $h$')
+
+    return, fig
+
 def plot_timeseries(ax, x, y, title, ylabel, show_zero=False, is_log=False, cme_bounds=None, hcs_time=None, sheath_bounds=None, **kwargs):
     plot_params = {'color': 'black', 'linewidth': 1}
     plot_params.update(kwargs)
