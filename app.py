@@ -1392,7 +1392,7 @@ def run_simulation(cfg):
         'vx_dl': np.array(vx_dl_probes), 'vy_dl': np.array(vy_dl_probes), 'vz_dl': np.array(vz_dl_probes), 'v_dl': np.array(v_sw_dl_probes),
         'n_density_dl': np.array(n_density_dl_probes),
         't_temperature_dl': np.array(t_temperature_dl_probes),
-        'flux_he_dl': np.array(flux_he_dl_probes), 'flux_le': np.array(flux_le_dl_probes),
+        'flux_he_dl': np.array(flux_he_dl_probes), 'flux_le_dl': np.array(flux_le_dl_probes),
 
         'bx_interp': np.array(bx_interp_probes), 'by_interp': np.array(by_interp_probes), 'bz_interp': np.array(bz_interp_probes), 'b_interp': np.array(b_interp_probes),
         'vx_interp': np.array(vx_interp_probes), 'vy_interp': np.array(vy_interp_probes), 'vz_interp': np.array(vz_interp_probes), 'v_interp': np.array(v_sw_interp_probes),
