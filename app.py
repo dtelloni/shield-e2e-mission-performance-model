@@ -2082,7 +2082,7 @@ if st.session_state.get('sim_completed', False):
     with tab_main_3:
         tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
  
-         with tab_B_dl:
+        with tab_B_dl:
             if selected_probe == "All probes":
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
