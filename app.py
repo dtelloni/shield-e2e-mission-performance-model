@@ -1598,7 +1598,7 @@ if st.session_state.get('sim_completed', False):
     time_h = st.session_state['time_h']
     freqs = st.session_state['freqs']
     taus = st.session_state['taus']
-    st.session_state['scale_h'] = scale_h
+    scale_h = st.session_state['scale_h']
     used_seed = st.session_state['used_seed']
     sim_data = st.session_state['sim_data']
 
