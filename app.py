@@ -1604,6 +1604,7 @@ if st.session_state.get('sim_completed', False):
 
     # Multi-spacecraft orbital diagram
     st.markdown("### 🪐 SHIELD constellation overview")
+    st.markdown("**2D diagram of the CME impact on the SHIELD constellation in the ecliptic plane**")
 
     fig_orb, ax_orb = plt.subplots(figsize=(6, 6), subplot_kw={'projection': 'polar'})
     ax_orb.set_theta_zero_location('E')
@@ -1645,7 +1646,6 @@ if st.session_state.get('sim_completed', False):
     ax_orb.set_yticklabels(['0.5 au', '1.0 au', '1.5 au'])
     ax_orb.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), ncol=4, frameon=False)
     fig_orb.subplots_adjust(bottom=0.25)
-    fig_orb.suptitle('2D diagram of the CME impact on the SHIELD constellation in the ecliptic plane')
 
     st.pyplot(fig_orb, use_container_width=True)
 
@@ -2404,7 +2404,7 @@ if st.session_state.get('sim_completed', False):
 
 
 
-    st.markdown("### 💾 Export Data")
+    st.markdown("### 💾 Export data")
     st.markdown(f'Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°)')
 
     col1, col2, col3 = st.columns(3)
