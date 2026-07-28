@@ -2412,29 +2412,29 @@ if st.session_state.get('sim_completed', False):
     with col1:
         export_sim = st.checkbox("**Simulated data**", key="exp_sim")
         if export_sim:
-            sim_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="sim_b")
-            sim_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="sim_v")
-            sim_n = st.checkbox(r'$Density$', key="sim_n")
-            sim_t = st.checkbox(r'$Temperature$', key="sim_t")
-            sim_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="sim_sep")
+            sim_b = st.checkbox("Magnetic field", key="sim_b")
+            sim_v = st.checkbox("Solar wind velocity", key="sim_v")
+            sim_n = st.checkbox("Density", key="sim_n")
+            sim_t = st.checkbox("Temperature", key="sim_t")
+            sim_sep = st.checkbox("Particle", key="sim_sep")
 
     with col2:
         export_acq = st.checkbox("**Acquired data**", key="exp_acq")
         if export_acq:
-            acq_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="acq_b")
-            acq_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="acq_v")
-            acq_n = st.checkbox(r'$Density$', key="acq_n")
-            acq_t = st.checkbox(r'$Temperature$', key="acq_t")
-            acq_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="acq_sep")
+            acq_b = st.checkbox("Magnetic field", key="acq_b")
+            acq_v = st.checkbox("Solar wind velocity", key="acq_v")
+            acq_n = st.checkbox("Density", key="acq_n")
+            acq_t = st.checkbox("Temperature", key="acq_t")
+            acq_sep = st.checkbox("Particle", key="acq_sep")
 
     with col3:
         export_dl = st.checkbox("**Downlink to Earth**", key="exp_dl")
         if export_dl:
-            dl_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="dl_b")
-            dl_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="dl_v")
-            dl_n = st.checkbox(r'$Density$', key="dl_n")
-            dl_t = st.checkbox(r'$Temperature$', key="dl_t")
-            dl_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="dl_sep")
+            dl_b = st.checkbox("Magnetic field", key="dl_b")
+            dl_v = st.checkbox("Solar wind velocity", key="dl_v")
+            dl_n = st.checkbox("Density", key="dl_n")
+            dl_t = st.checkbox("Temperature", key="dl_t")
+            dl_sep = st.checkbox("Particle", key="dl_sep")
 
     if not (export_sim or export_acq or export_dl):
         st.warning("⚠️ Select at least one dataset and variable to download")
