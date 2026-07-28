@@ -2454,15 +2454,15 @@ if st.session_state.get('sim_completed', False):
                 header_names.extend(["Vx (simulated) [km/s]", "Vy (simulated) [km/s]", "Vz (simulated) [km/s]", "V (simulated) [km/s]"])
 
             if sim_n:
-                data_columns.extend([sim_data['n_density'][p_idx])
+                data_columns.extend([sim_data['n_density'][p_idx]])
                 header_names.extend(["n (simulated) [1/cm3]"])
 
             if sim_t:
-                data_columns.extend([sim_data['t_temperature'][p_idx])
+                data_columns.extend([sim_data['t_temperature'][p_idx]])
                 header_names.extend(["T (simulated) [K]"])
 
             if sim_sep:
-                data_columns.extend([sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx])
+                data_columns.extend([sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx]])
                 header_names.extend(["Flux HE channel (simulated) [counts/cm2/s/sr]", "Flux LE channel (simulated) [counts/cm2/s/sr]"])
 
         if export_acq:
@@ -2475,15 +2475,15 @@ if st.session_state.get('sim_completed', False):
                 header_names.extend(["Vx (acquired) [km/s]", "Vy (acquired) [km/s]", "Vz (acquired) [km/s]", "V (acquired) [km/s]"])
 
             if acq_n:
-                data_columns.extend([sim_data['n_density_acq'][p_idx])
+                data_columns.extend([sim_data['n_density_acq'][p_idx]])
                 header_names.extend(["n (acquired) [1/cm3]"])
 
             if acq_t:
-                data_columns.extend([sim_data['t_temperature_acq'][p_idx])
+                data_columns.extend([sim_data['t_temperature_acq'][p_idx]])
                 header_names.extend(["T (acquired) [K]"])
 
             if acq_sep:
-                data_columns.extend([sim_data['flux_he_acq'][p_idx], sim_data['flux_le_acq'][p_idx])
+                data_columns.extend([sim_data['flux_he_acq'][p_idx], sim_data['flux_le_acq'][p_idx]])
                 header_names.extend(["Flux HE channel (acquired) [counts/cm2/s/sr]", "Flux LE channel (acquired) [counts/cm2/s/sr]"])
 
         if export_dl:
@@ -2496,15 +2496,15 @@ if st.session_state.get('sim_completed', False):
                 header_names.extend(["Vx (downlinked) [km/s]", "Vy (downlinked) [km/s]", "Vz (downlinked) [km/s]", "V (downlinked) [km/s]"])
 
             if dl_n:
-                data_columns.extend([sim_data['n_density_dl'][p_idx])
+                data_columns.extend([sim_data['n_density_dl'][p_idx]])
                 header_names.extend(["n (downlinked) [1/cm3]"])
 
             if dl_t:
-                data_columns.extend([sim_data['t_temperature_dl'][p_idx])
+                data_columns.extend([sim_data['t_temperature_dl'][p_idx]])
                 header_names.extend(["T (downlinked) [K]"])
 
             if dl_sep:
-                data_columns.extend([sim_data['flux_he_dl'][p_idx], sim_data['flux_le_dl'][p_idx])
+                data_columns.extend([sim_data['flux_he_dl'][p_idx], sim_data['flux_le_dl'][p_idx]])
                 header_names.extend(["Flux HE channel (downlinked) [counts/cm2/s/sr]", "Flux LE channel (downlinked) [counts/cm2/s/sr]"])
 
         if len(data_columns) == 1:
