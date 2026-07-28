@@ -2405,7 +2405,7 @@ if st.session_state.get('sim_completed', False):
 
 
     st.markdown("### 💾 Export Data")
-    st.markdown("Select the datasets and variables to download")
+    st.markdown(f'Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°)')
 
     col1, col2, col3 = st.columns(3)
 
