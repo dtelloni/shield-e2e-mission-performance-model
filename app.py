@@ -2428,7 +2428,7 @@ if st.session_state.get('sim_completed', False):
             acq_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="acq_sep")
 
     with col3:
-        export_dl = st.checkbox("Downlink to Earth", key="exp_dl")
+        export_dl = st.checkbox("**Downlink to Earth**", key="exp_dl")
         if export_dl:
             dl_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="dl_b")
             dl_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="dl_v")
@@ -2512,13 +2512,13 @@ if st.session_state.get('sim_completed', False):
         else:
             out_data = np.column_stack(data_columns)
 
-            columns_legend = "\n".join([f" {i+1}: {name}"])
+            columns_legend = "\n".join([f" {i+1}: {name}" for i, name in enumerate(header_names)])
             
             full_header = (
                 f"SHIELD Mission - Time series export\n"
                 f"Probe: {p_idx + 1} | Heliocentric distance: {r_probes[p_idx]:.2f} au | Heliographic longitute: {lon_probes[i]:.2f}°\n"
                 f"Random seed: {used_seed}\n"
-                f"-" * 50 + "\n"
+                f"{'-' * 50}\n"
                 f"Columns:\n"
                 f"{columns_legend}"
             )
