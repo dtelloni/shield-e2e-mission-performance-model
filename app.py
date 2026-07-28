@@ -1710,6 +1710,107 @@ if st.session_state.get('sim_completed', False):
 
     tab_main_1, tab_main_2, tab_main_3, tab_main_4 = st.tabs(["**(1) Simulated data**", "**(2) Acquired data**", "**(3) Downlink to Earth**", "**(4) Ground segment**"])
 
+
+
+
+
+
+
+    st.markdown("---")
+    st.markdown("### 💾 Export Data")
+    st.markdown("Seleziona quali set di dati includere nel file di esportazione:")
+
+    # 1. Creiamo le caselle a spunta affiancate (su 3 colonne per estetica)
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        export_sim = st.checkbox("Simulated data (Physics)", value=True)
+    with col2:
+        export_acq = st.checkbox("Acquired data (Sensors)")
+    with col3:
+        export_dl = st.checkbox("Downlink to Earth")
+
+# Controlliamo che almeno una casella sia spuntata per evitare errori
+    if not (export_sim or export_acq or export_dl):
+        st.warning("⚠️ Seleziona almeno un set di dati per abilitare il download.")
+    else:
+    # 2. Inizializziamo le liste dinamiche (il Tempo c'è sempre)
+        data_columns = [time_h]
+        header_names = ["Time [h]"]
+
+    # 3. Aggiungiamo i dati SIMULATI se la casella è spuntata
+        p_idx = int(selected_probe.split(" ")[1]) - 1
+        if export_sim:
+            data_columns.extend([
+                sim_data['bx'][p_idx],
+                sim_data['by'][p_idx],
+                sim_data['bz'][p_idx],
+                sim_data['v_sw'][p_idx]
+            ])
+            header_names.extend([
+                "Bx_sim [nT]", 
+                "By_sim [nT]", 
+                "Bz_sim [nT]", 
+                "Vsw_sim [km/s]"
+            ])
+
+    # 4. Aggiungiamo i dati ACQUISITI se la casella è spuntata
+    # (NOTA: Sostituisci 'bx_acq', ecc. con le chiavi reali che hai usato nel tuo dizionario!)
+        if export_acq:
+            data_columns.extend([
+                sim_data['bx_acq'][p_idx],
+                sim_data['by_acq'][p_idx],
+                sim_data['bz_acq'][p_idx]
+            ])
+            header_names.extend([
+                "Bx_acq [nT]", 
+                "By_acq [nT]", 
+                "Bz_acq [nT]"
+            ])
+
+    # 5. Aggiungiamo i dati DOWNLINK se la casella è spuntata
+    # (NOTA: Sostituisci 'bx_dl', ecc. con le chiavi reali che hai usato!)
+        if export_dl:
+            data_columns.extend([
+                sim_data['bx_dl'][p_idx],
+                sim_data['by_dl'][p_idx],
+                sim_data['bz_dl'][p_idx]
+            ])
+            header_names.extend([
+                "Bx_dl [nT]", 
+                "By_dl [nT]", 
+                "Bz_dl [nT]"
+            ])
+
+    # 6. Costruiamo la matrice finale
+        out_data = np.column_stack(data_columns)
+
+    # 7. Creiamo l'intestazione (header) dinamicamente numerata
+        columns_legend = "\n".join([f" {i+1}: {name}" for i, name in enumerate(header_names)])
+    
+        full_header = (
+            f"SHIELD Mission - Time Series Export\n"
+            f"Probe: {p_idx + 1} | Radial Distance: {r_probes[p_idx]:.2f} AU\n"
+            f"Random Seed: {used_seed}\n"
+            f"-" * 50 + "\n"
+            f"Columns:\n"
+            f"{columns_legend}"
+        )
+
+    # 8. Creiamo il buffer e il pulsante
+        buffer = io.StringIO()
+        np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
+
+        st.download_button(
+            label=f"💾 Download TXT ({out_data.shape[1]} columns)",
+            data=buffer.getvalue(),
+            file_name=f"shield_data_P{p_idx + 1}_{r_probes[p_idx]:.2f}AU.txt",
+            mime="text/plain"
+        )
+
+
+
+
+
     with tab_main_1:
         tab_B, tab_V, tab_N, tab_T, tab_SEP = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
 
