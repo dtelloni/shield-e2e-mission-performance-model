@@ -2512,7 +2512,7 @@ if st.session_state.get('sim_completed', False):
         else:
             out_data = np.column_stack(data_columns)
 
-            columns_legend = "\n".join([f" {i+1}: {name}"
+            columns_legend = "\n".join([f" {i+1}: {name}"])
             
             full_header = (
                 f"SHIELD Mission - Time series export\n"
