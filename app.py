@@ -1744,7 +1744,7 @@ if st.session_state.get('sim_completed', False):
                 sim_data['bx'][p_idx],
                 sim_data['by'][p_idx],
                 sim_data['bz'][p_idx],
-                sim_data['v_sw'][p_idx]
+                sim_data['v'][p_idx]
             ])
             header_names.extend([
                 "Bx_sim [nT]", 
