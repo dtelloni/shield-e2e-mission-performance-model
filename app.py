@@ -2405,94 +2405,130 @@ if st.session_state.get('sim_completed', False):
 
 
     st.markdown("### 💾 Export Data")
-    st.markdown("Seleziona quali set di dati e variabili includere nel file di esportazione:")
+    st.markdown("Select the datasets and variables to download")
 
-    # 1. Creiamo le caselle a spunta principali e secondarie (su 3 colonne)
     col1, col2, col3 = st.columns(3)
-    
+
     with col1:
-        export_sim = st.checkbox("Simulated data (Physics)", value=True, key="exp_sim")
+        export_sim = st.checkbox("**Simulated data**", key="exp_sim")
         if export_sim:
-            # Sotto-caselle che compaiono solo se export_sim è True
-            sim_b = st.checkbox("↳ B Field (Bx, By, Bz)", value=True, key="sim_b")
-            sim_v = st.checkbox("↳ Velocity (Vsw)", value=True, key="sim_v")
+            sim_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="sim_b")
+            sim_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="sim_v")
+            sim_n = st.checkbox(r'$Density$', key="sim_n")
+            sim_t = st.checkbox(r'$Temperature$', key="sim_t")
+            sim_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="sim_sep")
 
     with col2:
-        export_acq = st.checkbox("Acquired data (Sensors)", key="exp_acq")
+        export_acq = st.checkbox("**Acquired data**", key="exp_acq")
         if export_acq:
-            acq_b = st.checkbox("↳ B Field (Bx, By, Bz)", value=True, key="acq_b")
-            # Puoi aggiungere altre variabili acquisite qui sotto se le hai
+            acq_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="acq_b")
+            acq_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="acq_v")
+            acq_n = st.checkbox(r'$Density$', key="acq_n")
+            acq_t = st.checkbox(r'$Temperature$', key="acq_t")
+            acq_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="acq_sep")
 
     with col3:
         export_dl = st.checkbox("Downlink to Earth", key="exp_dl")
         if export_dl:
-            dl_b = st.checkbox("↳ B Field (Bx, By, Bz)", value=True, key="dl_b")
-            # Puoi aggiungere altre variabili di downlink qui sotto se le hai
+            dl_b = st.checkbox(r'$Magnetic\,\,field\,\,(B_{x}\,\,B_{y}\,\,B_{z}\,\,|B|)$', key="dl_b")
+            dl_v = st.checkbox(r'$Solar\,\,wind\,\,velocity\,\,(V_{x}\,\,V_{y}\,\,V_{z}\,\,|V|)$', key="dl_v")
+            dl_n = st.checkbox(r'$Density$', key="dl_n")
+            dl_t = st.checkbox(r'$Temperature$', key="dl_t")
+            dl_sep = st.checkbox(r'$Particle\,\,(HE\,\,channel,\,\,LE\,\,channel)$', key="dl_sep")
 
-    # Controlliamo che almeno una casella principale sia spuntata
     if not (export_sim or export_acq or export_dl):
-        st.warning("⚠️ Seleziona almeno un set di dati per abilitare il download.")
+        st.warning("⚠️ Select at least one dataset and variable to download")
     else:
-        # 2. Inizializziamo le liste dinamiche (il Tempo c'è sempre)
         data_columns = [time_h]
         header_names = ["Time [h]"]
-        
+
         p_idx = int(selected_probe.split(" ")[1]) - 1
 
-        # 3. Aggiungiamo i dati SIMULATI in base alle sotto-caselle
         if export_sim:
             if sim_b:
-                data_columns.extend([
-                    sim_data['bx'][p_idx], sim_data['by'][p_idx], sim_data['bz'][p_idx]
-                ])
-                header_names.extend(["Bx_sim [nT]", "By_sim [nT]", "Bz_sim [nT]"])
-            
-            if sim_v:
-                data_columns.extend([sim_data['v'][p_idx]])
-                header_names.extend(["Vsw_sim [km/s]"])
+                data_columns.extend([sim_data['bx'][p_idx], sim_data['by'][p_idx], sim_data['bz'][p_idx], sim_data['b'][p_idx]])
+                header_names.extend(["Bx (simulated) [nT]", "By (simulated) [nT]", "Bz (simulated) [nT]", "B (simulated) [nT]"])
 
-        # 4. Aggiungiamo i dati ACQUISITI in base alle sotto-caselle
+            if sim_v:
+                data_columns.extend([sim_data['vx'][p_idx], sim_data['vy'][p_idx], sim_data['vz'][p_idx], sim_data['v'][p_idx]])
+                header_names.extend(["Vx (simulated) [km/s]", "Vy (simulated) [km/s]", "Vz (simulated) [km/s]", "V (simulated) [km/s]"])
+
+            if sim_n:
+                data_columns.extend([sim_data['n_density'][p_idx])
+                header_names.extend(["n (simulated) [1/cm3]"])
+
+            if sim_t:
+                data_columns.extend([sim_data['t_temperature'][p_idx])
+                header_names.extend(["T (simulated) [K]"])
+
+            if sim_sep:
+                data_columns.extend([sim_data['flux_he'][p_idx], sim_data['flux_le'][p_idx])
+                header_names.extend(["Flux HE channel (simulated) [counts/cm2/s/sr]", "Flux LE channel (simulated) [counts/cm2/s/sr]"])
+
         if export_acq:
             if acq_b:
-                data_columns.extend([
-                    sim_data['bx_acq'][p_idx], sim_data['by_acq'][p_idx], sim_data['bz_acq'][p_idx]
-                ])
-                header_names.extend(["Bx_acq [nT]", "By_acq [nT]", "Bz_acq [nT]"])
+                data_columns.extend([sim_data['bx_acq'][p_idx], sim_data['by_acq'][p_idx], sim_data['bz_acq'][p_idx], sim_data['b_acq'][p_idx]])
+                header_names.extend(["Bx (acquired) [nT]", "By (acquired) [nT]", "Bz (acquired) [nT]", "B (acquired) [nT]"])
 
-        # 5. Aggiungiamo i dati DOWNLINK in base alle sotto-caselle
+            if acq_v:
+                data_columns.extend([sim_data['vx_acq'][p_idx], sim_data['vy_acq'][p_idx], sim_data['vz_acq'][p_idx], sim_data['v_acq'][p_idx]])
+                header_names.extend(["Vx (acquired) [km/s]", "Vy (acquired) [km/s]", "Vz (acquired) [km/s]", "V (acquired) [km/s]"])
+
+            if acq_n:
+                data_columns.extend([sim_data['n_density_acq'][p_idx])
+                header_names.extend(["n (acquired) [1/cm3]"])
+
+            if acq_t:
+                data_columns.extend([sim_data['t_temperature_acq'][p_idx])
+                header_names.extend(["T (acquired) [K]"])
+
+            if acq_sep:
+                data_columns.extend([sim_data['flux_he_acq'][p_idx], sim_data['flux_le_acq'][p_idx])
+                header_names.extend(["Flux HE channel (acquired) [counts/cm2/s/sr]", "Flux LE channel (acquired) [counts/cm2/s/sr]"])
+
         if export_dl:
             if dl_b:
-                data_columns.extend([
-                    sim_data['bx_dl'][p_idx], sim_data['by_dl'][p_idx], sim_data['bz_dl'][p_idx]
-                ])
-                header_names.extend(["Bx_dl [nT]", "By_dl [nT]", "Bz_dl [nT]"])
+                data_columns.extend([sim_data['bx_dl'][p_idx], sim_data['by_dl'][p_idx], sim_data['bz_dl'][p_idx], sim_data['b_dl'][p_idx]])
+                header_names.extend(["Bx (downlinked) [nT]", "By (downlinked) [nT]", "Bz (downlinked) [nT]", "B (downlinked) [nT]"])
 
-        # Controllo di sicurezza: se l'utente ha spuntato una categoria ma ha rimosso tutte le spunte delle variabili
+            if dl_v:
+                data_columns.extend([sim_data['vx_dl'][p_idx], sim_data['vy_dl'][p_idx], sim_data['vz_dl'][p_idx], sim_data['v_dl'][p_idx]])
+                header_names.extend(["Vx (downlinked) [km/s]", "Vy (downlinked) [km/s]", "Vz (downlinked) [km/s]", "V (downlinked) [km/s]"])
+
+            if dl_n:
+                data_columns.extend([sim_data['n_density_dl'][p_idx])
+                header_names.extend(["n (downlinked) [1/cm3]"])
+
+            if dl_t:
+                data_columns.extend([sim_data['t_temperature_dl'][p_idx])
+                header_names.extend(["T (downlinked) [K]"])
+
+            if dl_sep:
+                data_columns.extend([sim_data['flux_he_dl'][p_idx], sim_data['flux_le_dl'][p_idx])
+                header_names.extend(["Flux HE channel (downlinked) [counts/cm2/s/sr]", "Flux LE channel (downlinked) [counts/cm2/s/sr]"])
+
         if len(data_columns) == 1:
-            st.warning("⚠️ Hai selezionato un set di dati, ma nessuna variabile al suo interno. Metti la spunta su almeno una variabile (es. B Field).")
+            st.warning("⚠️ Check at least one variable")
         else:
-            # 6. Costruiamo la matrice finale
             out_data = np.column_stack(data_columns)
 
-            # 7. Creiamo l'intestazione (header) dinamicamente numerata
-            columns_legend = "\n".join([f" {i+1}: {name}" for i, name in enumerate(header_names)])
+            columns_legend = "\n".join([f" {i+1}: {name}"
             
             full_header = (
-                f"SHIELD Mission - Time Series Export\n"
-                f"Probe: {p_idx + 1} | Radial Distance: {r_probes[p_idx]:.2f} AU\n"
-                f"Random Seed: {used_seed}\n"
+                f"SHIELD Mission - Time series export\n"
+                f"Probe: {p_idx + 1} | Heliocentric distance: {r_probes[p_idx]:.2f} au | Heliographic longitute: {lon_probes[i]:.2f}°\n"
+                f"Random seed: {used_seed}\n"
                 f"-" * 50 + "\n"
                 f"Columns:\n"
                 f"{columns_legend}"
             )
 
-            # 8. Creiamo il buffer e il pulsante
             buffer = io.StringIO()
             np.savetxt(buffer, out_data, fmt="%.6f", header=full_header, comments="# ")
 
             st.download_button(
-                label=f"💾 Download TXT ({out_data.shape[1]} columns)",
+                label=f"💾 Download txt file ({out_data.shape[1]} columns)",
                 data=buffer.getvalue(),
-                file_name=f"shield_data_P{p_idx + 1}_{r_probes[p_idx]:.2f}AU.txt",
+                file_name=f"shield_data_P{p_idx + 1}_{r_probes[p_idx]:.2f}au.txt",
                 mime="text/plain"
             )
