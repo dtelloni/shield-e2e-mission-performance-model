@@ -2441,7 +2441,7 @@ if st.session_state.get('sim_completed', False):
                 t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm_dl'], r_probes, lon_probes)
 
                 phi_true = cfg['cme']['phi_cme_deg'] % 360
-                angular_error = 360 - abs(phi_true - phi_est)
+                angular_error = min(abs(phi_true - phi_est), 360 - abs(phi_true - phi_est))
 
                 col1, col2, col3 = st.columns(3)
                 col1.metric("True propagation CME longitude", f"{phi_true:.1f}°")
