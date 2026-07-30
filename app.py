@@ -1662,6 +1662,7 @@ if st.session_state.get('sim_completed', False):
     fig_orb.subplots_adjust(bottom=0.25)
 
     st.pyplot(fig_orb, use_container_width=True)
+    st.caption(f"Schematic representation of the impact geometry of the simulated Coronal Mass Ejection (CME) with SHIELD")
 
     st.markdown("---")
 
@@ -1746,6 +1747,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig0)
+                st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
             else:
@@ -1762,6 +1764,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig0)
+                st.caption(rf"Simulated magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
 
@@ -1777,6 +1780,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig01)
+                st.caption(rf"Power Spectral Density (PSD), flatness, and magnetic compressibility spectrum of the simulated magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
 
@@ -1799,6 +1803,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig02)
+                st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
             else:
@@ -1815,6 +1820,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig02)
+                st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
 
@@ -1828,6 +1834,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig03)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the simulated solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
 
@@ -1849,6 +1856,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig04)
+                st.caption(rf"Simulated solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
             else:
@@ -1864,6 +1872,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig04)
+                st.caption(rf"Simulated solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
 
@@ -1876,6 +1885,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig05)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the simulated solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
 
@@ -1897,6 +1907,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig06)
+                st.caption(rf"Simulated solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
             else:
@@ -1912,6 +1923,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig06)
+                st.caption(rf"Simulated solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
 
@@ -1924,6 +1936,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig07)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the simulated solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
 
@@ -1942,6 +1955,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig08)
+                st.caption("Simulated Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
             else:
@@ -1954,6 +1968,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig08)
+                st.caption("Simulated Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
 
@@ -1979,6 +1994,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig09)
+                st.caption(rf"Acquired magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
             else:
@@ -1995,6 +2011,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig09)
+                st.caption(rf"Acquired magnetic field vector $\mathbf{{B}}$ time series")
 
         with tab_V_acq:
             if selected_probe == "All probes":
@@ -2015,6 +2032,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig10)
+                st.caption(rf"Acquired solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
             else:
@@ -2031,6 +2049,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig10)
+                st.caption(rf"Acquired solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
 
@@ -2052,6 +2071,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig11)
+                st.caption(rf"Acquired solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
             else:
@@ -2067,6 +2087,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig11)
+                st.caption(rf"Acquired solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
 
@@ -2088,6 +2109,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig12)
+                st.caption(rf"Acquired solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
             else:
@@ -2103,6 +2125,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig12)
+                st.caption(rf"Acquired solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
 
@@ -2121,6 +2144,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig13)
+                st.caption("Acquired Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
             else:
@@ -2133,6 +2157,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig13)
+                st.caption("Acquired Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
 
@@ -2158,6 +2183,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig14)
+                st.caption(rf"Downlinked magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
             else:
@@ -2174,6 +2200,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig14)
+                st.caption(rf"Downlinked magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
 
@@ -2189,6 +2216,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig15)
+                st.caption(rf"Power Spectral Density (PSD), flatness, and magnetic compressibility spectrum of the downlinked magnetic field vector $\mathbf{{B}}$ time series")
 
                 st.markdown("---")
 
@@ -2211,6 +2239,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig16)
+                st.caption(rf"Downlinked solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
             else:
@@ -2227,6 +2256,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig16)
+                st.caption(rf"Downlinked solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
 
@@ -2240,6 +2270,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig17)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the downlinked solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
 
@@ -2261,6 +2292,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig18)
+                st.caption(rf"Downlinked solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
             else:
@@ -2276,6 +2308,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig18)
+                st.caption(rf"Downlinked solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
 
@@ -2288,6 +2321,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig19)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the downlinked solar wind plasma density $\rho$ time series")
 
                 st.markdown("---")
 
@@ -2309,6 +2343,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig20)
+                st.caption(rf"Downlinked solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
             else:
@@ -2324,6 +2359,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig20)
+                st.caption(rf"Downlinked solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
 
@@ -2336,6 +2372,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig21)
+                st.caption(rf"Power Spectral Density (PSD) and flatness of the downlinked solar wind plasma temperature $T$ time series")
 
                 st.markdown("---")
 
@@ -2354,6 +2391,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig22)
+                st.caption("Downlinked Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
             else:
@@ -2366,6 +2404,7 @@ if st.session_state.get('sim_completed', False):
 
                 plt.tight_layout()
                 st.pyplot(fig22)
+                st.caption("Downlinked Solar Energetic Particle (SEP) flux time series")
 
                 st.markdown("---")
 
@@ -2389,6 +2428,7 @@ if st.session_state.get('sim_completed', False):
                 )
 
                 st.pyplot(fig_hm)
+                st.caption(f"Magnetic helicity-based detection at SHIELD of the simulated Coronal Mass Ejection (CME)")
                 st.markdown("---")
 
         with tab_cme_dir:
