@@ -1620,7 +1620,7 @@ if st.session_state.get('sim_completed', False):
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
     for i in range(num_probes):
         c = colors[i % len(colors)]
-        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=3, color=c, markeredgecolor='black', label=f"Probe {i+1}")
+        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', label=f"Probe {i+1}")
 
     # CME (if present)
     if cfg['flags']['flux_rope'].lower() == 'y':
