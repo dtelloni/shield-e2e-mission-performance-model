@@ -1628,7 +1628,7 @@ if st.session_state.get('sim_completed', False):
     theta_poly = np.arctan2(y_poly, x_poly)
     r_poly = np.hypot(x_poly, y_poly)
 
-    ax_orb.fill(theta_poly, r_poly, color='lightyellow', alpha=0.2, label='Key Region 1', zorder=1)
+    ax_orb.fill(theta_poly, r_poly, color='gold', alpha=0.2, label='Key Region 1', zorder=1)
 
     # Individual probes in the SHIELD constellation
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
