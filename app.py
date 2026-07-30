@@ -15,40 +15,40 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # == 1. LOGIN ==
 # ==============
 
-def check_password():
-
-    def password_entered():
-        username = "dtelloni"
-        password = "_E2E_Slrrbtr_"
-
-        if st.session_state["username"] == username and st.session_state["password"] == password:
-            st.session_state["password_correct"] = True
-
-            del st.session_state["password"]
-            del st.session_state["username"]
-        else:
-            st.session_state["password_correct"] = False
-
-    if "password_correct" not in st.session_state:
-        st.title("🔒 Restricted access")
-        st.text_input("Username", key="username")
-        st.text_input("Password", type="password", key="password")
-        st.button("Log in", on_click=password_entered)
-        return False
-
-    elif not st.session_state["password_correct"]:
-        st.title("🔒 Restricted access")
-        st.text_input("Username", key="username")
-        st.text_input("Password", type="password", key="password")
-        st.button("Accedi", on_click=password_entered)
-        st.error("⛔️ Incorrect username or password")
-        return False
-
-    else:
-        return True
-
-if not check_password():
-    st.stop()
+#def check_password():
+#
+#    def password_entered():
+#        username = "dtelloni"
+#        password = "_E2E_Slrrbtr_"
+#
+#        if st.session_state["username"] == username and st.session_state["password"] == password:
+#            st.session_state["password_correct"] = True
+#
+#            del st.session_state["password"]
+#            del st.session_state["username"]
+#        else:
+#            st.session_state["password_correct"] = False
+#
+#    if "password_correct" not in st.session_state:
+#        st.title("🔒 Restricted access")
+#        st.text_input("Username", key="username")
+#        st.text_input("Password", type="password", key="password")
+#        st.button("Log in", on_click=password_entered)
+#        return False
+#
+#    elif not st.session_state["password_correct"]:
+#        st.title("🔒 Restricted access")
+#        st.text_input("Username", key="username")
+#        st.text_input("Password", type="password", key="password")
+#        st.button("Accedi", on_click=password_entered)
+#        st.error("⛔️ Incorrect username or password")
+#        return False
+#
+#    else:
+#        return True
+#
+#if not check_password():
+#    st.stop()
 
 # ===============================
 # == 2. MATHEMATICAL FUNCTIONS ==
@@ -355,7 +355,7 @@ def cme_direction_estimate(time_h, helicity_data, r_probes, lon_probes):
 @st.cache_data
 def load_orbit_data():
     try:
-        return np.loadtxt("constellation_orbits.txt", skiprows=1)
+        return np.loadtxt("shield_9_constellation_orbits.txt", skiprows=1)
     except FileNotFoundError:
         st.error("Error: SHIELD constellation orbit file not found!")
         st.stop()
@@ -2405,12 +2405,12 @@ if st.session_state.get('sim_completed', False):
 
 
     st.markdown("### 💾 Export data")
-    st.markdown(f'**Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°)**')
+    st.markdown(f'**Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°):**')
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        export_sim = st.checkbox("**Simulated data**", key="exp_sim")
+        export_sim = st.checkbox("**(1) Simulated data**", key="exp_sim")
         if export_sim:
             sim_b = st.checkbox("Magnetic field", key="sim_b")
             sim_v = st.checkbox("Solar wind velocity", key="sim_v")
@@ -2419,7 +2419,7 @@ if st.session_state.get('sim_completed', False):
             sim_sep = st.checkbox("Particle", key="sim_sep")
 
     with col2:
-        export_acq = st.checkbox("**Acquired data**", key="exp_acq")
+        export_acq = st.checkbox("**(2) Acquired data**", key="exp_acq")
         if export_acq:
             acq_b = st.checkbox("Magnetic field", key="acq_b")
             acq_v = st.checkbox("Solar wind velocity", key="acq_v")
@@ -2428,7 +2428,7 @@ if st.session_state.get('sim_completed', False):
             acq_sep = st.checkbox("Particle", key="acq_sep")
 
     with col3:
-        export_dl = st.checkbox("**Downlink to Earth**", key="exp_dl")
+        export_dl = st.checkbox("**(3) Downlink to Earth**", key="exp_dl")
         if export_dl:
             dl_b = st.checkbox("Magnetic field", key="dl_b")
             dl_v = st.checkbox("Solar wind velocity", key="dl_v")
