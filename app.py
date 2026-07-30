@@ -1646,7 +1646,7 @@ if st.session_state.get('sim_completed', False):
 
         cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
         ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
-        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis')
+        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis (true)')
 
         # Estimated CME direction
         valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
