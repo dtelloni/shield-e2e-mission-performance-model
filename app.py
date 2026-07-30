@@ -1616,6 +1616,13 @@ if st.session_state.get('sim_completed', False):
     ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
     ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
+    # Key Region 1 (KR1)
+    kr1_start = np.radians(-60)
+    kr1_end = np.radians(60)
+    theta_kr1 = np.linspace(kr1_start, kr1_end, 100)
+    r_max_limit = max(r_probes + [1.0]) * 1.4 if r_probes else 1.4
+    ax_orb.fill_between(theta_kr1, 0, np.ones_like(theta_kr1) * r_max_limit, color='lightgreen', alpha=0.2, label='Key Region 1')
+
     # Individual probes in the SHIELD constellation
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
     for i in range(num_probes):
@@ -2400,6 +2407,7 @@ if st.session_state.get('sim_completed', False):
 
             st.markdown("---")
 
+    # Data download
     st.markdown("### 💾 Export data")
     st.markdown(f'**Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°):**')
 
