@@ -1620,7 +1620,7 @@ if st.session_state.get('sim_completed', False):
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
     for i in range(num_probes):
         c = colors[i % len(colors)]
-        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', color=c, markeredgecolor='black', label=f"Probe {i+1}")
+        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', label=f"Probe {i+1}")
 
     # CME (if present)
     if cfg['flags']['flux_rope'].lower() == 'y':
@@ -2400,17 +2400,13 @@ if st.session_state.get('sim_completed', False):
 
             st.markdown("---")
 
-
-
-
-
     st.markdown("### 💾 Export data")
     st.markdown(f'**Select the datasets and variables to download for Probe {p_idx+1} ({r_probes[p_idx]:.2f} au, {lon_probes[p_idx]:.2f}°):**')
 
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        export_sim = st.checkbox("**(1) Simulated data**", key="exp_sim")
+        export_sim = st.checkbox("**(1) Simulated data**", value=True, key="exp_sim")
         if export_sim:
             sim_b = st.checkbox("Magnetic field", key="sim_b")
             sim_v = st.checkbox("Solar wind velocity", key="sim_v")
@@ -2419,7 +2415,7 @@ if st.session_state.get('sim_completed', False):
             sim_sep = st.checkbox("Particle", key="sim_sep")
 
     with col2:
-        export_acq = st.checkbox("**(2) Acquired data**", key="exp_acq")
+        export_acq = st.checkbox("**(2) Acquired data**", value=True, key="exp_acq")
         if export_acq:
             acq_b = st.checkbox("Magnetic field", key="acq_b")
             acq_v = st.checkbox("Solar wind velocity", key="acq_v")
@@ -2428,7 +2424,7 @@ if st.session_state.get('sim_completed', False):
             acq_sep = st.checkbox("Particle", key="acq_sep")
 
     with col3:
-        export_dl = st.checkbox("**(3) Downlink to Earth**", key="exp_dl")
+        export_dl = st.checkbox("**(3) Downlink to Earth**", value=True, key="exp_dl")
         if export_dl:
             dl_b = st.checkbox("Magnetic field", key="dl_b")
             dl_v = st.checkbox("Solar wind velocity", key="dl_v")
