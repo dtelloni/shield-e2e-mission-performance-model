@@ -1617,11 +1617,17 @@ if st.session_state.get('sim_completed', False):
     ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
     # Key Region 1 (KR1)
-    kr1_start = np.radians(-60)
-    kr1_end = np.radians(60)
-    theta_kr1 = np.linspace(kr1_start, kr1_end, 100)
-    r_max_limit = max(r_probes + [1.0]) * 1.4 if r_probes else 1.4
-    ax_orb.fill_between(theta_kr1, 0, np.ones_like(theta_kr1) * r_max_limit, color='lightgreen', alpha=0.2, label='Key Region 1')
+    t_vals = np.linspace(0, 2.5, 100)
+    x_top = 1.0 + t_vals * np.cos(np.radians(120))
+    y_top = t_vals * np.sin(np.radians(120))
+    x_bot = 1.0 + t_vals * np.cos(np.radians(240))
+    y_bot = t_vals * np.sin(np.radians(240))
+    x_poly = np.concatenate([x_top, x_bot[::-1]])
+    y_poly = np.concatenate([y_top, y_bot[::-1]])
+    theta_poly = np.arctan2(y_poly, x_poly)
+    r_poly = np.hypot(x_poly, y_poly)
+
+    ax_orb.fill(theta_poly, r_poly, color='lightgreen', alpha=0.2, label='Key Region 1', zorder=1)
 
     # Individual probes in the SHIELD constellation
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
