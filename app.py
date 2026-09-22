@@ -15,40 +15,40 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # == 1. LOGIN ==
 # ==============
 
-#def check_password():
-#
-#    def password_entered():
-#        username = "dtelloni"
-#        password = "_E2E_Slrrbtr_"
-#
-#        if st.session_state["username"] == username and st.session_state["password"] == password:
-#            st.session_state["password_correct"] = True
-#
-#            del st.session_state["password"]
-#            del st.session_state["username"]
-#        else:
-#            st.session_state["password_correct"] = False
-#
-#    if "password_correct" not in st.session_state:
-#        st.title("🔒 Restricted access")
-#        st.text_input("Username", key="username")
-#        st.text_input("Password", type="password", key="password")
-#        st.button("Log in", on_click=password_entered)
-#        return False
-#
-#    elif not st.session_state["password_correct"]:
-#        st.title("🔒 Restricted access")
-#        st.text_input("Username", key="username")
-#        st.text_input("Password", type="password", key="password")
-#        st.button("Accedi", on_click=password_entered)
-#        st.error("⛔️ Incorrect username or password")
-#        return False
-#
-#    else:
-#        return True
-#
-#if not check_password():
-#    st.stop()
+def check_password():
+
+    def password_entered():
+        username = "dtelloni"
+        password = "_E2E_Slrrbtr_"
+
+        if st.session_state["username"] == username and st.session_state["password"] == password:
+            st.session_state["password_correct"] = True
+
+            del st.session_state["password"]
+            del st.session_state["username"]
+        else:
+            st.session_state["password_correct"] = False
+
+    if "password_correct" not in st.session_state:
+        st.title("🔒 Restricted access")
+        st.text_input("Username", key="username")
+        st.text_input("Password", type="password", key="password")
+        st.button("Log in", on_click=password_entered)
+        return False
+
+    elif not st.session_state["password_correct"]:
+        st.title("🔒 Restricted access")
+        st.text_input("Username", key="username")
+        st.text_input("Password", type="password", key="password")
+        st.button("Accedi", on_click=password_entered)
+        st.error("⛔️ Incorrect username or password")
+        return False
+
+    else:
+        return True
+
+if not check_password():
+    st.stop()
 
 # ===============================
 # == 2. MATHEMATICAL FUNCTIONS ==
