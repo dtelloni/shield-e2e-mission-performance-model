@@ -40,15 +40,15 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
          st.title("🔒 Restricted access")
          st.text_input("Username", key="username")
          st.text_input("Password", type="password", key="password")
-#         st.button("Accedi", on_click=password_entered)
-#         st.error("⛔️ Incorrect username or password")
-#         return False
+         st.button("Accedi", on_click=password_entered)
+         st.error("⛔️ Incorrect username or password")
+         return False
 
-#     else:
-#         return True
+     else:
+         return True
 
-# if not check_password():
-#     st.stop()
+ if not check_password():
+     st.stop()
 
 # ===============================
 # == 2. MATHEMATICAL FUNCTIONS ==
