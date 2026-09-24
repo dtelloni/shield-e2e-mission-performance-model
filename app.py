@@ -47,7 +47,7 @@ def check_password():
      else:
          return True
 
- if not check_password():
+if not check_password():
      st.stop()
 
 # ===============================
