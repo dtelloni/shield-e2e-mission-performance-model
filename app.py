@@ -15,7 +15,7 @@ st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wi
 # == 1. LOGIN ==
 # ==============
 
- def check_password():
+def check_password():
 
      def password_entered():
          username = "dtelloni"
