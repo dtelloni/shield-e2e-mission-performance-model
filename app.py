@@ -699,11 +699,22 @@ def run_simulation(cfg):
     v_fast = np.zeros(n_points)
     shock_idx = -1
 
-    if flg['include_shock'].lower() == 'y':
-        rng_shock = np.random.RandomState(master_seed + 1)
-        margin_shock = int(n_points * 0.1)
-        shock_idx = margin_shock + int(rng_shock.rand() * (n_points - 2 * margin_shock))
+    # --- DYNAMIC CENTERING OF MACROSCOPIC TRANSIENTS ---
+    v_avg_est = (bg['v_slow_target'] + bg['v_fast_target']) / 2.0
+    delays_est = []
+    for i in range(num_probes):
+        dR_km = (1.0 - r_probes[i]) * au_to_km
+        dt_R = dR_km / v_avg_est
+        # Mappatura della longitudine nel range [-180, 180]
+        lon_wrapped_est = (lon_probes[i] + 180) % 360 - 180
+        dt_L = np.radians(lon_wrapped_est) / bg['omega_sun']
+        delays_est.append(dt_R - dt_L)
+    mid_delay = (np.max(delays_est) + np.min(delays_est)) / 2.0
+    # ---------------------------------------------------
 
+    if flg['include_shock'].lower() == 'y':
+        shock_time_sec = (n_points * dt) / 2.0 - mid_delay
+        shock_idx = shock_time_sec / dt
         v_fast = 0.5 * (1.0 + np.tanh((t_array - shock_idx) / cfg['cir_shock']['shock_width_pts']))
     else:
         v_fast[:] = 1.0 if flg['wind_type'].lower() == 'fast' else 0.0
@@ -728,13 +739,13 @@ def run_simulation(cfg):
 
     # HCS/HPS at 1 au
     hcs_profile = np.ones(n_points)
+    hcs_idx = -1
 
     if flg['include_hcs'].lower() == 'y':
         hcs_cfg = cfg['hcs']
-        rng_hcs = np.random.RandomState(master_seed + 2)
-        margin_hcs = int(n_points * 0.1)
-        hcs_idx = margin_hcs + int(rng_hcs.rand() * (n_points - 2 * margin_hcs))
-        hcs_time_h = time_hours[hcs_idx]
+        hcs_time_sec = (n_points * dt) / 2.0 - mid_delay
+        hcs_idx = hcs_time_sec / dt
+        hcs_time_h = hcs_idx * dt / 3600.0
 
         hcs_profile = -1.0 * np.tanh((t_array - hcs_idx) / hcs_cfg['hcs_width_pts'])
 
@@ -802,29 +813,37 @@ def run_simulation(cfg):
         r_au_i = r_probes[i]
         lon_rad_i = np.radians(lon_probes[i])
 
-        # 1. Radial shift
+        # 1. Radial shift (usiamo la media per prevenire shock-folding)
         delta_r_km = (1.0 - r_au_i) * au_to_km
-        shift_rad_sec = delta_r_km / v_sw_profile
+        shift_rad_sec = delta_r_km / v_avg_est
 
-        # 2. Co-rotating (latituinal) shift
-        if lon_rad_i > 180:
-            shift_lon_sec = (lon_rad_i-360) / bg['omega_sun']
-        else:
-            shift_lon_sec = lon_rad_i / bg['omega_sun']
+        # 2. Co-rotating (longitudinal) shift con wrap-around [-180, 180]
+        lon_wrapped_i = (lon_probes[i] + 180) % 360 - 180
+        shift_lon_sec = np.radians(lon_wrapped_i) / bg['omega_sun']
 
-        # Time shift of the 1 au profiles on the SHIELD probes
+        # Exact linear mapping of the local probe time to the 1 AU reference frame
         probe_time_sec = time_sec - shift_rad_sec + shift_lon_sec
 
-        sort_idx = np.argsort(probe_time_sec)
-        probe_t_sorted = probe_time_sec[sort_idx]
-
-        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile)
-        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile)
-        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile)
-        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile)
-        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile)
-        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast)
+        # --- EXACT ANALYTICAL EVALUATION ---
+        if flg['include_shock'].lower() == 'y':
+            v_fast_i = 0.5 * (1.0 + np.tanh((probe_time_sec / dt - shock_idx) / cfg['cir_shock']['shock_width_pts']))
+        else:
+            v_fast_i = np.ones(n_points) if flg['wind_type'].lower() == 'fast' else np.zeros(n_points)
+        
         v_slow_i = 1.0 - v_fast_i
+
+        v_sw_profile_i = bg['v_slow_target'] * v_slow_i + bg['v_fast_target'] * v_fast_i
+        r_profile_i = bg['r_slow'] * v_slow_i + bg['r_fast'] * v_fast_i
+        mag_comp_profile_i = bg['mag_comp_slow'] * v_slow_i + bg['mag_comp_fast'] * v_fast_i
+        n_profile_i = bg['n_slow_target'] * v_slow_i + bg['n_fast_target'] * v_fast_i
+        t_profile_i = bg['t_slow_target'] * v_slow_i + bg['t_fast_target'] * v_fast_i
+
+        if flg['include_hcs'].lower() == 'y':
+            hcs_cfg = cfg['hcs']
+            hps_exp_i = np.exp(-((probe_time_sec / dt - hcs_idx) / (hcs_cfg['hcs_width_pts'] * 1.5))**2)
+            n_profile_i += hcs_cfg['hps_density_peak'] * hps_exp_i
+            t_profile_i -= (t_profile_i * (1.0 - hcs_cfg['hps_temp_dip'])) * hps_exp_i
+        # -----------------------------------
 
         base_seed_i = master_seed + (i * 100)
 
@@ -909,9 +928,7 @@ def run_simulation(cfg):
         # Time shift of the 1 au CIR shock profile on the SHIELD probes
         if flg['include_shock'].lower() == 'y':
             cr_shock = cfg['cir_shock']['compression_ratio_shock']
-
-            shock_profile = 1.0 * v_slow + cr_shock * v_fast
-            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile)
+            shock_profile_i = 1.0 * v_slow_i + cr_shock * v_fast_i
 
             by_i *= shock_profile_i
             bz_i *= shock_profile_i
@@ -920,8 +937,8 @@ def run_simulation(cfg):
 
         # Time shift of the 1 au HCS/HPS crossing profile on the SHIELD probes
         if flg['include_hcs'].lower() == 'y':
-            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile)
-
+            hcs_profile_i = -1.0 * np.tanh((probe_time_sec / dt - hcs_idx) / cfg['hcs']['hcs_width_pts'])
+            
             bx_i *= hcs_profile_i
             by_i *= hcs_profile_i
 
