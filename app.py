@@ -699,11 +699,21 @@ def run_simulation(cfg):
     v_fast = np.zeros(n_points)
     shock_idx = -1
 
-    if flg['include_shock'].lower() == 'y':
-        rng_shock = np.random.RandomState(master_seed + 1)
-        margin_shock = int(n_points * 0.1)
-        shock_idx = margin_shock + int(rng_shock.rand() * (n_points - 2 * margin_shock))
+    # --- DYNAMIC CENTERING OF MACROSCOPIC TRANSIENTS ---
+    # Calcoliamo il ritardo mediano della costellazione per centrare l'evento
+    v_avg_est = (bg['v_slow_target'] + bg['v_fast_target']) / 2.0
+    delays_est = []
+    for i in range(num_probes):
+        dR_km = (1.0 - r_probes[i]) * 1.495978707e8
+        dt_R = dR_km / v_avg_est
+        dt_L = np.radians(lon_probes[i]) / bg['omega_sun']
+        delays_est.append(-dt_R + dt_L)
+    mid_delay = (np.max(delays_est) + np.min(delays_est)) / 2.0
+    # ---------------------------------------------------
 
+    if flg['include_shock'].lower() == 'y':
+        shock_time_sec = (n_points * dt) / 2.0 - mid_delay
+        shock_idx = int(shock_time_sec / dt)
         v_fast = 0.5 * (1.0 + np.tanh((t_array - shock_idx) / cfg['cir_shock']['shock_width_pts']))
     else:
         v_fast[:] = 1.0 if flg['wind_type'].lower() == 'fast' else 0.0
@@ -731,10 +741,9 @@ def run_simulation(cfg):
 
     if flg['include_hcs'].lower() == 'y':
         hcs_cfg = cfg['hcs']
-        rng_hcs = np.random.RandomState(master_seed + 2)
-        margin_hcs = int(n_points * 0.1)
-        hcs_idx = margin_hcs + int(rng_hcs.rand() * (n_points - 2 * margin_hcs))
-        hcs_time_h = time_hours[hcs_idx]
+        hcs_time_sec = (n_points * dt) / 2.0 - mid_delay
+        hcs_idx = int(hcs_time_sec / dt)
+        hcs_time_h = hcs_idx * dt / 3600.0
 
         hcs_profile = -1.0 * np.tanh((t_array - hcs_idx) / hcs_cfg['hcs_width_pts'])
 
@@ -803,16 +812,14 @@ def run_simulation(cfg):
         lon_rad_i = np.radians(lon_probes[i])
 
         # 1. Radial shift
-        min_r_au = np.min(r_probes)
-        delta_r_km_rel = (r_au_i - min_r_au) * au_to_km
-        shift_rad_sec = delta_r_km_rel / v_sw_profile
+        delta_r_km = (1.0 - r_au_i) * au_to_km
+        shift_rad_sec = delta_r_km / v_sw_profile
 
-        # 2. Co-rotating (latituinal) shift
-        min_lon_rad = np.min(np.radians(lon_probes))
-        shift_lon_sec = (lon_rad_i - min_lon_rad) / bg['omega_sun']
+        # 2. Co-rotating (latitudinal) shift
+        shift_lon_sec = lon_rad_i / bg['omega_sun']
 
         # Time shift of the 1 au profiles on the SHIELD probes
-        probe_time_sec = time_sec + shift_rad_sec + shift_lon_sec
+        probe_time_sec = time_sec - shift_rad_sec + shift_lon_sec
 
         sort_idx = np.argsort(probe_time_sec)
         probe_t_sorted = probe_time_sec[sort_idx]
