@@ -1613,7 +1613,7 @@ if st.session_state.get('sim_completed', False):
     # Sun and Earth's orbit (reference)
     ax_orb.plot(0, 0, 'yo', markersize=15, color='yellow', label='Sun')
     theta_orbit = np.linspace(0, 2*np.pi, 200)
-    ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
+    ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3, label='Earth's orbit')
     ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
     # Key Region 1 (KR1)
