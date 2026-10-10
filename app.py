@@ -807,7 +807,7 @@ def run_simulation(cfg):
         shift_rad_sec = delta_r_km / v_sw_profile
 
         # 2. Co-rotating (latituinal) shift
-		min_lon_rad = np.min(np.radians(lon_probes))
+        min_lon_rad = np.min(np.radians(lon_probes))
         shift_lon_sec = (lon_rad_i - min_lon_rad) / bg['omega_sun']
 
         # Time shift of the 1 au profiles on the SHIELD probes
