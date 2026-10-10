@@ -1809,7 +1809,7 @@ if st.session_state.get('sim_completed', False):
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
                 # Time series
-                fig02, axs02 = plt.subplots(3, 1, figsize=(10, 12))
+                fig02, axs02 = plt.subplots(3, 1, figsize=(6, 9))
 
                 for i in range(num_probes):
                     c = colors[i]
