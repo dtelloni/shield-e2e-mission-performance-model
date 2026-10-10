@@ -1815,8 +1815,8 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Node {i+1}"
 
-                    plot_timeseries(axs02[0], time_h, sim_data['bx'][i], r'$Magnetic\,\,field\,\,x-component$', r'$B_{x}\,\,[nT]$', show_zero=False, color=c, label=lbl, alpha=0.8)
-                    plot_timeseries(axs02[1], time_h, sim_data['by'][i], r'$Magnetic\,\,field\,\,y-component$', r'$B_{y}\,\,[nT]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs02[0], time_h, sim_data['bx'][i], r'$Magnetic\,\,field\,\,x-component$', r'$B_{x}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs02[1], time_h, sim_data['by'][i], r'$Magnetic\,\,field\,\,y-component$', r'$B_{y}\,\,[nT]$', show_zero=True, color=c, label=lbl, alpha=0.8)
                     plot_timeseries(axs02[2], time_h, sim_data['b'][i], r'$Magnetic\,\,field\,\,magnitude$', r'$|B|\,\,[nT]$', show_zero=False, color=c, label=lbl, alpha=0.8)
 #                    plot_timeseries(axs02[1], time_h, sim_data['n_density'][i], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
 #                    plot_timeseries(axs02[2], time_h, sim_data['t_temperature'][i], r'$Proton\,\,temperature$', r'$T\,\,[K]$', show_zero=False, color=c, label=lbl, alpha=0.8)
