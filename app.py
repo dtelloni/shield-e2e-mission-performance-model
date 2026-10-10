@@ -1809,8 +1809,7 @@ if st.session_state.get('sim_completed', False):
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
                 # Time series
-                fig02, axs02 = plt.subplots(2, 2, figsize=(10, 8))
-                fig02.suptitle('Solar wind plasma velocity (all SHIELD probes)')
+                fig02, axs02 = plt.subplots(3, 1, figsize=(10, 12))
 
                 for i in range(num_probes):
                     c = colors[i]
@@ -1819,7 +1818,7 @@ if st.session_state.get('sim_completed', False):
                     plot_timeseries(axs02[0,0], time_h, sim_data['v'][i], r'$Solar\,\,wind\,\,speed$', r'$V\,\,[km\,s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
                     plot_timeseries(axs02[0,1], time_h, sim_data['n_density'][i], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
                     plot_timeseries(axs02[1,0], time_h, sim_data['t_temperature'][i], r'$Proton\,\,temperature$', r'$T\,\,[K]$', is_log=True, color=c, label=lbl, alpha=0.8)
-                    axs02[1,1].axis('off')
+#                    axs02[1,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig02)
