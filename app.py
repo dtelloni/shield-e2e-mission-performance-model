@@ -1796,10 +1796,10 @@ if st.session_state.get('sim_completed', False):
                     c = colors[i]
                     lbl = f"Probe {i+1}"
 
-                    plot_timeseries(axs02[0,0], time_h, sim_data['vx'][i], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
-                    plot_timeseries(axs02[0,1], time_h, sim_data['vy'][i], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
-                    plot_timeseries(axs02[1,0], time_h, sim_data['vz'][i], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, color=c, label=lbl, alpha=0.8)
-                    plot_timeseries(axs02[1,1], time_h, sim_data['v'][i],  r'$|V|$',   r'$|V|\,\,[km s^{-1}]$',   show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs02[0,0], time_h, sim_data['v'][i], r'$Solar wind speed$', r'$Solar wind speed\,\,[km\,s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs02[0,1], time_h, sim_data['n_density'][i], r'$Density$', r'$Density\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
+                    plot_timeseries(axs02[1,0], time_h, sim_data['t_temperature'][i], r'$Temperature$', r'$Temperature\,\,[K]$', is_log=True, color=c, label=lbl, alpha=0.8)
+                    axs02[1,1].axis('off')
 
                 plt.tight_layout()
                 st.pyplot(fig02)
