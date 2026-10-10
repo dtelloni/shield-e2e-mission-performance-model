@@ -1617,24 +1617,24 @@ if st.session_state.get('sim_completed', False):
     ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
     # Key Region 1 (KR1)
-    x1 = np.linspace(1.0, 0.0, 50)
-    y1 = -np.sqrt(3) * (x1 - 1.0)
-    y2 = np.linspace(np.sqrt(3), -np.sqrt(3), 50)
-    x2 = np.zeros_like(y2)
-    x3 = np.linspace(0.0, 1.0, 50)
-    y3 = np.sqrt(3) * (x3 - 1.0)
-    x_poly = np.concatenate([x1, x2, x3])
-    y_poly = np.concatenate([y1, y2, y3])
-    theta_poly = np.arctan2(y_poly, x_poly)
-    r_poly = np.hypot(x_poly, y_poly)
+#    x1 = np.linspace(1.0, 0.0, 50)
+#    y1 = -np.sqrt(3) * (x1 - 1.0)
+#    y2 = np.linspace(np.sqrt(3), -np.sqrt(3), 50)
+#    x2 = np.zeros_like(y2)
+#    x3 = np.linspace(0.0, 1.0, 50)
+#    y3 = np.sqrt(3) * (x3 - 1.0)
+#    x_poly = np.concatenate([x1, x2, x3])
+#    y_poly = np.concatenate([y1, y2, y3])
+#    theta_poly = np.arctan2(y_poly, x_poly)
+#    r_poly = np.hypot(x_poly, y_poly)
 
-    ax_orb.fill(theta_poly, r_poly, color='gold', alpha=0.2, label='Key Region 1', zorder=1)
+#    ax_orb.fill(theta_poly, r_poly, color='gold', alpha=0.2, label='Key Region 1', zorder=1)
 
     # Individual probes in the SHIELD constellation
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
     for i in range(num_probes):
         c = colors[i % len(colors)]
-        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', label=f"Probe {i+1}")
+        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', linestyle='none', label=f"Node {i+1}")
 
     # CME (if present)
     if cfg['flags']['flux_rope'].lower() == 'y':
@@ -1644,16 +1644,16 @@ if st.session_state.get('sim_completed', False):
         max_r = max(r_probes) if r_probes else 1.0
         r_cme_front = max_r * 1.10
 
-        cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
-        ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
-        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis (true)')
+#        cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
+#        ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
+#        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis (true)')
 
         # Estimated CME direction
         valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
 
-        if len(valid_probes) >= 3:
-            t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
-            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b--', linewidth=1.5, label='CME axis (estimated)')
+#        if len(valid_probes) >= 3:
+#            t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
+#            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b--', linewidth=1.5, label='CME axis (estimated)')
 
     ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
     ax_orb.set_yticks([0.5, 1.0, 1.5])
