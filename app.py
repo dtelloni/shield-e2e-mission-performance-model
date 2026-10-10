@@ -815,12 +815,12 @@ def run_simulation(cfg):
         sort_idx = np.argsort(probe_time_sec)
         probe_t_sorted = probe_time_sec[sort_idx]
 
-        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile)
-        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile)
-        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile)
-        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile)
-        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile)
-        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast)
+        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile[sort_idx])
+        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile[sort_idx])
+        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile[sort_idx])
+        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile[sort_idx])
+        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile[sort_idx])
+        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast[sort_idx])
         v_slow_i = 1.0 - v_fast_i
 
         base_seed_i = master_seed + (i * 100)
@@ -908,7 +908,7 @@ def run_simulation(cfg):
             cr_shock = cfg['cir_shock']['compression_ratio_shock']
 
             shock_profile = 1.0 * v_slow + cr_shock * v_fast
-            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile)
+            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile[sort_idx])
 
             by_i *= shock_profile_i
             bz_i *= shock_profile_i
@@ -917,7 +917,7 @@ def run_simulation(cfg):
 
         # Time shift of the 1 au HCS/HPS crossing profile on the SHIELD probes
         if flg['include_hcs'].lower() == 'y':
-            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile)
+            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile[sort_idx])
 
             bx_i *= hcs_profile_i
             by_i *= hcs_profile_i
