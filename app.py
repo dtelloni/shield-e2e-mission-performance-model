@@ -803,7 +803,7 @@ def run_simulation(cfg):
         lon_rad_i = np.radians(lon_probes[i])
 
         # 1. Radial shift
-		min_r_au = np.min(r_probes)
+        min_r_au = np.min(r_probes)
 		delta_r_km_rel = (r_au_i - min_r_au) * au_to_km
 		shift_rad_sec = delta_r_km_rel / v_sw_profile
 
