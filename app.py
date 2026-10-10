@@ -699,21 +699,11 @@ def run_simulation(cfg):
     v_fast = np.zeros(n_points)
     shock_idx = -1
 
-    # --- DYNAMIC CENTERING OF MACROSCOPIC TRANSIENTS ---
-    # Calcoliamo il ritardo mediano della costellazione per centrare l'evento
-    v_avg_est = (bg['v_slow_target'] + bg['v_fast_target']) / 2.0
-    delays_est = []
-    for i in range(num_probes):
-        dR_km = (1.0 - r_probes[i]) * 1.495978707e8
-        dt_R = dR_km / v_avg_est
-        dt_L = np.radians(lon_probes[i]) / bg['omega_sun']
-        delays_est.append(-dt_R + dt_L)
-    mid_delay = (np.max(delays_est) + np.min(delays_est)) / 2.0
-    # ---------------------------------------------------
-
     if flg['include_shock'].lower() == 'y':
-        shock_time_sec = (n_points * dt) / 2.0 - mid_delay
-        shock_idx = int(shock_time_sec / dt)
+        rng_shock = np.random.RandomState(master_seed + 1)
+        margin_shock = int(n_points * 0.1)
+        shock_idx = margin_shock + int(rng_shock.rand() * (n_points - 2 * margin_shock))
+
         v_fast = 0.5 * (1.0 + np.tanh((t_array - shock_idx) / cfg['cir_shock']['shock_width_pts']))
     else:
         v_fast[:] = 1.0 if flg['wind_type'].lower() == 'fast' else 0.0
@@ -741,9 +731,10 @@ def run_simulation(cfg):
 
     if flg['include_hcs'].lower() == 'y':
         hcs_cfg = cfg['hcs']
-        hcs_time_sec = (n_points * dt) / 2.0 - mid_delay
-        hcs_idx = int(hcs_time_sec / dt)
-        hcs_time_h = hcs_idx * dt / 3600.0
+        rng_hcs = np.random.RandomState(master_seed + 2)
+        margin_hcs = int(n_points * 0.1)
+        hcs_idx = margin_hcs + int(rng_hcs.rand() * (n_points - 2 * margin_hcs))
+        hcs_time_h = time_hours[hcs_idx]
 
         hcs_profile = -1.0 * np.tanh((t_array - hcs_idx) / hcs_cfg['hcs_width_pts'])
 
@@ -815,8 +806,11 @@ def run_simulation(cfg):
         delta_r_km = (1.0 - r_au_i) * au_to_km
         shift_rad_sec = delta_r_km / v_sw_profile
 
-        # 2. Co-rotating (latitudinal) shift
-        shift_lon_sec = lon_rad_i / bg['omega_sun']
+        # 2. Co-rotating (latituinal) shift
+        if lon_rad_i > 180:
+            shift_lon_sec = (lon_rad_i-360) / bg['omega_sun']
+		else:
+            shift_lon_sec = lon_rad_i / bg['omega_sun']
 
         # Time shift of the 1 au profiles on the SHIELD probes
         probe_time_sec = time_sec - shift_rad_sec + shift_lon_sec
@@ -824,12 +818,12 @@ def run_simulation(cfg):
         sort_idx = np.argsort(probe_time_sec)
         probe_t_sorted = probe_time_sec[sort_idx]
 
-        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile[sort_idx])
-        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile[sort_idx])
-        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile[sort_idx])
-        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile[sort_idx])
-        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile[sort_idx])
-        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast[sort_idx])
+        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile)
+        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile)
+        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile)
+        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile)
+        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile)
+        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast)
         v_slow_i = 1.0 - v_fast_i
 
         base_seed_i = master_seed + (i * 100)
@@ -917,7 +911,7 @@ def run_simulation(cfg):
             cr_shock = cfg['cir_shock']['compression_ratio_shock']
 
             shock_profile = 1.0 * v_slow + cr_shock * v_fast
-            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile[sort_idx])
+            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile)
 
             by_i *= shock_profile_i
             bz_i *= shock_profile_i
@@ -926,7 +920,7 @@ def run_simulation(cfg):
 
         # Time shift of the 1 au HCS/HPS crossing profile on the SHIELD probes
         if flg['include_hcs'].lower() == 'y':
-            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile[sort_idx])
+            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile)
 
             bx_i *= hcs_profile_i
             by_i *= hcs_profile_i
@@ -1622,28 +1616,28 @@ if st.session_state.get('sim_completed', False):
     # Sun and Earth's orbit (reference)
     ax_orb.plot(0, 0, 'yo', markersize=15, color='yellow', label='Sun')
     theta_orbit = np.linspace(0, 2*np.pi, 200)
-    ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3, label='Earth\'s orbit')
+    ax_orb.plot(theta_orbit, np.ones_like(theta_orbit)*1.0, 'k--', alpha=0.3)
     ax_orb.plot(0, 1.0, 'go', markersize=10, color='blue', label='Earth')
 
     # Key Region 1 (KR1)
-#    x1 = np.linspace(1.0, 0.0, 50)
-#    y1 = -np.sqrt(3) * (x1 - 1.0)
-#    y2 = np.linspace(np.sqrt(3), -np.sqrt(3), 50)
-#    x2 = np.zeros_like(y2)
-#    x3 = np.linspace(0.0, 1.0, 50)
-#    y3 = np.sqrt(3) * (x3 - 1.0)
-#    x_poly = np.concatenate([x1, x2, x3])
-#    y_poly = np.concatenate([y1, y2, y3])
-#    theta_poly = np.arctan2(y_poly, x_poly)
-#    r_poly = np.hypot(x_poly, y_poly)
+    x1 = np.linspace(1.0, 0.0, 50)
+    y1 = -np.sqrt(3) * (x1 - 1.0)
+    y2 = np.linspace(np.sqrt(3), -np.sqrt(3), 50)
+    x2 = np.zeros_like(y2)
+    x3 = np.linspace(0.0, 1.0, 50)
+    y3 = np.sqrt(3) * (x3 - 1.0)
+    x_poly = np.concatenate([x1, x2, x3])
+    y_poly = np.concatenate([y1, y2, y3])
+    theta_poly = np.arctan2(y_poly, x_poly)
+    r_poly = np.hypot(x_poly, y_poly)
 
-#    ax_orb.fill(theta_poly, r_poly, color='gold', alpha=0.2, label='Key Region 1', zorder=1)
+    ax_orb.fill(theta_poly, r_poly, color='gold', alpha=0.2, label='Key Region 1', zorder=1)
 
     # Individual probes in the SHIELD constellation
     colors = cm.rainbow(np.linspace(0, 1, num_probes))
     for i in range(num_probes):
         c = colors[i % len(colors)]
-        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', linestyle='none', label=f"Node {i+1}")
+        ax_orb.plot(np.radians(lon_probes[i]), r_probes[i], marker='D', markersize=5, color=c, markeredgecolor='black', label=f"Probe {i+1}")
 
     # CME (if present)
     if cfg['flags']['flux_rope'].lower() == 'y':
@@ -1653,16 +1647,16 @@ if st.session_state.get('sim_completed', False):
         max_r = max(r_probes) if r_probes else 1.0
         r_cme_front = max_r * 1.10
 
-#        cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
-#        ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
-#        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis (true)')
+        cme = np.linspace(phi_cme - half_width_cme, phi_cme + half_width_cme, 100)
+        ax_orb.fill_between(cme, 0, np.ones_like(cme) * r_cme_front, color='red', alpha=0.25, label='CME')
+        ax_orb.plot([phi_cme, phi_cme], [0, r_cme_front], 'r-', linewidth=1.5, label='CME axis (true)')
 
         # Estimated CME direction
         valid_probes = [i for i in range(num_probes) if sim_data['metrics'][i]['dbm_tt_hours'] > 0]
 
-#        if len(valid_probes) >= 3:
-#            t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
-#            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b--', linewidth=1.5, label='CME axis (estimated)')
+        if len(valid_probes) >= 3:
+            t_peaks, phi_est = cme_direction_estimate(time_h, sim_data['scale_avg_hm'], r_probes, lon_probes)
+            ax_orb.plot([np.radians(phi_est), np.radians(phi_est)], [0, r_cme_front], 'b--', linewidth=1.5, label='CME axis (estimated)')
 
     ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.4)
     ax_orb.set_yticks([0.5, 1.0, 1.5])
@@ -1803,7 +1797,7 @@ if st.session_state.get('sim_completed', False):
 
                 for i in range(num_probes):
                     c = colors[i]
-                    lbl = f"Node {i+1}"
+                    lbl = f"Probe {i+1}"
 
                     plot_timeseries(axs02[0,0], time_h, sim_data['v'][i], r'$Solar\,\,wind\,\,speed$', r'$V\,\,[km\,s^{-1}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
                     plot_timeseries(axs02[0,1], time_h, sim_data['n_density'][i], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, color=c, label=lbl, alpha=0.8)
