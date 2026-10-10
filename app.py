@@ -809,7 +809,7 @@ def run_simulation(cfg):
         # 2. Co-rotating (latituinal) shift
         if lon_rad_i > 180:
             shift_lon_sec = (lon_rad_i-360) / bg['omega_sun']
-		else:
+        else:
             shift_lon_sec = lon_rad_i / bg['omega_sun']
 
         # Time shift of the 1 au profiles on the SHIELD probes
