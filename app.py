@@ -1844,7 +1844,7 @@ if st.session_state.get('sim_completed', False):
 
                 st.markdown("---")
 
-			else:
+            else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
 
                 # Time series
