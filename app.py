@@ -803,15 +803,16 @@ def run_simulation(cfg):
         lon_rad_i = np.radians(lon_probes[i])
 
         # 1. Radial shift
-        delta_r_km = (1.0 - r_au_i) * au_to_km
-        shift_rad_sec = delta_r_km / v_sw_profile
+		min_r_au = np.min(r_probes)
+		delta_r_km_rel = (r_au_i - min_r_au) * au_to_km
+		shift_rad_sec = delta_r_km_rel / v_sw_profile
 
         # 2. Co-rotating (latituinal) shift
         min_lon_rad = np.min(np.radians(lon_probes))
         shift_lon_sec = (lon_rad_i - min_lon_rad) / bg['omega_sun']
 
         # Time shift of the 1 au profiles on the SHIELD probes
-        probe_time_sec = time_sec - shift_rad_sec + shift_lon_sec
+        probe_time_sec = time_sec + shift_rad_sec + shift_lon_sec
 
         sort_idx = np.argsort(probe_time_sec)
         probe_t_sorted = probe_time_sec[sort_idx]
