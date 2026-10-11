@@ -1852,7 +1852,7 @@ if st.session_state.get('sim_completed', False):
                 # fig02.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
 
                 plot_timeseries(axs02[0], time_h, sim_data['bx'][p_idx], r'$Magnetic\,\,field\,\,x-component$', r'$B_{x}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02[1], time_h, sim_data['by'][p_idx], r'$Magnetic\,\,field\,\,y-component$', r'$B_{y}\,\,[nT]$', show_zero=True, hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02[1], time_h, sim_data['by'][p_idx], r'$Magnetic\,\,field\,\,y-component$', r'$B_{y}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plot_timeseries(axs02[2], time_h, sim_data['bz'][p_idx], r'$Magnetic\,\,field\,\,z-component$', r'$B_{z}\,\,[nT]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
                 plt.tight_layout()
