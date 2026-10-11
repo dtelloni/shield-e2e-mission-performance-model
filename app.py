@@ -1882,7 +1882,7 @@ if st.session_state.get('sim_completed', False):
 
                 st.markdown("---")
 
-                fig02e, axs02e = plt.subplots(1, 1, figsize=(6, 9))
+                fig02e, axs02e = plt.subplots(3, 1, figsize=(6, 9))
 
                 plot_timeseries(axs02e[0], time_h, sim_data['v'][p_idx], r'$Solar\,\,wind\,\,speed$', r'$V\,\,[km s^{-1}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plot_timeseries(axs02e[1], time_h, sim_data['n_density'][p_idx], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
