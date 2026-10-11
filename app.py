@@ -1519,7 +1519,7 @@ def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.axhline(mean_comp, color='r', linestyle='--')
     ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.3f}', color='r')
     ax.set_title(title)
-    ax.set_ylabel(r'$C$')
+    ax.set_ylabel(r'$C_{B}$')
     ax.set_xlabel(r'$Frequency\,\,[Hz]$')
 
 def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs):
@@ -1789,8 +1789,8 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
 
                 # Spectral analysis
-                fig01, axs01 = plt.subplots(2, 2, figsize=(10, 8))
-                fig01.suptitle(f'Power Spectral Density (PSD), flatness & magnetic compressibility of B at {r_probes[p_idx]:.2f} au')
+                fig01, axs01 = plt.subplots(2, 2, figsize=(6, 6))
+                # fig01.suptitle(f'Power Spectral Density (PSD), flatness & magnetic compressibility of B at {r_probes[p_idx]:.2f} au')
 
                 plot_psd(axs01[0,0], freqs, sim_data['psd_dir_b'][p_idx], sim_data['y_ref_b_53'][p_idx], sim_data['y_ref_b_1'][p_idx], r'$PSD$', r'$PSD\,\,[nT^{2} Hz^{-1}]$', cfg['flags'], 1.0 / cfg['simulation']['t_break'])
                 plot_flatness(axs01[1,0], taus, sim_data['flatness_b'][p_idx], r'$Flatness$')
