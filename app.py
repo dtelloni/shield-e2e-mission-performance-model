@@ -1848,16 +1848,25 @@ if st.session_state.get('sim_completed', False):
                 p_idx = int(selected_probe.split(" ")[1]) - 1
 
                 # Time series
-                fig02, axs02 = plt.subplots(2, 2, figsize=(10, 8))
-                fig02.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
+                fig02, axs02 = plt.subplots(3, 1, figsize=(6, 9))
+                # fig02.suptitle(f'Solar wind plasma velocity at {r_probes[p_idx]:.2f} au')
 
-                plot_timeseries(axs02[0,0], time_h, sim_data['vx'][p_idx], r'$V_{x}$', r'$V_{x}\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02[0,1], time_h, sim_data['vy'][p_idx], r'$V_{y}$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02[1,0], time_h, sim_data['vz'][p_idx], r'$V_{z}$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02[1,1], time_h, sim_data['v'][p_idx], r'$|V|$', r'$|V|\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02[0], time_h, sim_data['b'][p_idx], r'$Magnetic\,\,field\,\,magnitude$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02[1], time_h, sim_data['v'][p_idx], r'$Solar\,\,wind$', r'$V\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02[2], time_h, sim_data['n_density'][p_idx], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig02)
+                st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
+
+                st.markdown("---")
+
+                fig02c, axs0c = plt.subplots(1, 1, figsize=(6, 3))
+
+                plot_timeseries(axs02c[0], time_h, sim_data['v'][p_idx], r'$|V|$', r'$|V|\,\,[km s^{-1}]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+
+                plt.tight_layout()
+                st.pyplot(fig02c)
                 st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
 
                 st.markdown("---")
