@@ -1510,8 +1510,8 @@ def plot_flatness(ax, t, flat, title):
     ax.axhline(3.0, color='b', linestyle='--')
     ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
     ax.set_title(title)
-    ax.set_ylabel(r'$Flatness$')
-    ax.set_xlabel(r'$Time scale$ [min]')
+    ax.set_ylabel(r'$\mathcal{F}(\tau)$')
+    ax.set_xlabel(r'$Time scale\,\,\tau$ [min]')
 
 def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.loglog(f, mag_comp, 'k-')
