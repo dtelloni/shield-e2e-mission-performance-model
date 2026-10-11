@@ -1887,7 +1887,7 @@ if st.session_state.get('sim_completed', False):
 
                 fig02e, axs02e = plt.subplots(1, 1, figsize=(6, 3))
 
-                plot_timeseries(axs02e, time_h, sim_data['t_temperature'][p_idx], r'$Proton\,\,temperature$', r'$T\,\,[K]$', is_log=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02e, time_h, sim_data['t_temperature'][p_idx], r'$Proton\,\,temperature$', r'$T\,\,[K]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig02e)
