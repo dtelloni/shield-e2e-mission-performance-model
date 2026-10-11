@@ -1861,12 +1861,9 @@ if st.session_state.get('sim_completed', False):
 
                 st.markdown("---")
 
-                fig02c, axs02c = plt.subplots(3, 1, figsize=(6, 9))
+                fig02c, axs02c = plt.subplots(1, 1, figsize=(6, 3))
 
-                plot_timeseries(axs02c[0], time_h, sim_data['b'][p_idx], r'$Magnetic\,\,field\,\,magnitude$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02c[1], time_h, sim_data['vx'][p_idx], r'$Velocity\,\,vector\,\,x-component$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02c[2], time_h, sim_data['vy'][p_idx], r'$Velocity\,\,vector\,\,y-component$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-
+                plot_timeseries(axs02c, time_h, sim_data['b'][p_idx], r'$Magnetic\,\,field\,\,magnitude$', r'$|B|\,\,[nT]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
                 plt.tight_layout()
                 st.pyplot(fig02c)
                 st.caption(rf"Simulated solar wind velocity vector $\mathbf{{V}}$ time series")
@@ -1875,9 +1872,9 @@ if st.session_state.get('sim_completed', False):
 
                 fig02d, axs02d = plt.subplots(3, 1, figsize=(6, 9))
 
-                plot_timeseries(axs02d[0], time_h, sim_data['vz'][p_idx], r'$Velocity\,\,vector\,\,z-component$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02d[1], time_h, sim_data['v'][p_idx], r'$Solar\,\,wind\,\,speed$', r'$V\,\,[km s^{-1}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
-                plot_timeseries(axs02d[2], time_h, sim_data['n_density'][p_idx], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02d[0], time_h, sim_data['vx'][p_idx], r'$Velocity\,\,vector\,\,x-component$', r'$V_{x}\,\,[km s^{-1}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02d[1], time_h, sim_data['vy'][p_idx], r'$Velocity\,\,vector\,\,y-component$', r'$V_{y}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02d[2], time_h, sim_data['vz'][p_idx], r'$Velocity\,\,vector\,\,z-component$', r'$V_{z}\,\,[km s^{-1}]$', show_zero=True, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig02d)
@@ -1885,9 +1882,11 @@ if st.session_state.get('sim_completed', False):
 
                 st.markdown("---")
 
-                fig02e, axs02e = plt.subplots(1, 1, figsize=(6, 3))
+                fig02e, axs02e = plt.subplots(1, 1, figsize=(6, 9))
 
-                plot_timeseries(axs02e, time_h, sim_data['t_temperature'][p_idx], r'$Proton\,\,temperature$', r'$T\,\,[K]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02e[0], time_h, sim_data['v'][p_idx], r'$Solar\,\,wind\,\,speed$', r'$V\,\,[km s^{-1}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02e[1], time_h, sim_data['n_density'][p_idx], r'$Proton\,\,density$', r'$\rho\,\,[cm^{-3}]$', show_zero=False, cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
+                plot_timeseries(axs02e[2], time_h, sim_data['t_temperature'][p_idx], r'$Proton\,\,temperature$', r'$T\,\,[K]$', cme_bounds=sim_data['cme_bounds'][p_idx], hcs_time=sim_data['hcs_time'][p_idx], sheath_bounds=sim_data['sheath_bounds'][p_idx])
 
                 plt.tight_layout()
                 st.pyplot(fig02e)
