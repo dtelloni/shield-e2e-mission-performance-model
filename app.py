@@ -1044,6 +1044,9 @@ def run_simulation(cfg):
             vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
 
             # --- 4. GENERAZIONE FLUX ROPE ---
+            theta_fr = np.radians(cme_cfg['theta_fr_deg'])
+            phi_fr = np.radians(cme_cfg['phi_fr_deg'])
+
             tau_fr_i = (t_array*dt - t_center_sec_i) / (fr_dur_h_i * 3600.0 / 2.0 + 1e-10)
             idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.5)[0]
 
