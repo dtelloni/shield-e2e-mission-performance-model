@@ -994,21 +994,69 @@ def run_simulation(cfg):
                 fr_dur_h_i = 0.0
                 fr_amp_i = 0.0
 
-            # CME-embedded flux rope generation on the SHIELD probes
-            theta_fr = np.radians(cme_cfg['theta_fr_deg'])
-            phi_fr = np.radians(cme_cfg['phi_fr_deg'])
+            # --- 1. DEFINIZIONE DEI TEMPI DELLA CME ---
+            cme_start_sec_i = t_center_sec_i - (fr_dur_h_i * 3600.0 / 2.0)
+            cme_end_sec_i = t_center_sec_i + (fr_dur_h_i * 3600.0 / 2.0)
+            cme_start_idx_i = int(cme_start_sec_i / dt)
+            cme_end_idx_i = int(cme_end_sec_i / dt)
+            
+            gap_sec_i = (cme_cfg['gap_shock_cme_hours'] * 3600.0) * r_au_i
+            shock_cme_time_sec_i = cme_start_sec_i - gap_sec_i
+            shock_cme_idx_i = int(shock_cme_time_sec_i / dt)
+            epd_shock_idx_i = shock_cme_idx_i
 
+            # --- 2. OPERATORI TOPOLOGICI GLOBALI C^\infty ---
+            # Sheath (da shock_cme_idx_i a cme_start_idx_i)
+            fade_sheath = max(10.0, cme_cfg['shock_cme_width_pts'] * 2.0)
+            Xi_sheath = 0.5 * (np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']) - 
+                               np.tanh((t_array - cme_start_idx_i) / fade_sheath))
+            
+            # Magnetic Cloud (da cme_start_idx_i a cme_end_idx_i)
+            fade_mc = max(10.0, (fr_dur_h_i * 3600.0 / dt) * 0.05)
+            Xi_mc = 0.5 * (np.tanh((t_array - cme_start_idx_i) / fade_mc) - 
+                           np.tanh((t_array - cme_end_idx_i) / fade_mc))
+
+            # --- 3. TERMODINAMICA CONTINUA (Niente gradini!) ---
+            b_bg_local_i = np.sqrt(b0_x_i**2 + b0_y_i**2 + b0_z_i**2) + 1e-5
+            shock_lateral_decay = np.exp(-0.5 * (impact_dist_i / r_cme_i)**2)
+            cme_strength_i = (fr_amp_max_i * shock_lateral_decay) / np.mean(b_bg_local_i)
+            cr_shock_cme_i = np.clip(1.2 + (cme_strength_i * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
+
+            # Densità e Temp: salgono docilmente con la sheath, scendono nella MC
+            n_profile_i *= (1.0 + (cr_shock_cme_i - 1.0) * Xi_sheath)
+            n_profile_i *= (1.0 - Xi_mc * (1.0 - cme_cfg['fr_density_dip']))
+
+            t_profile_i *= (1.0 + (cr_shock_cme_i * cme_cfg['cme_sheath_t_scale'] - 1.0) * Xi_sheath)
+            t_profile_i *= (1.0 - Xi_mc * (1.0 - cme_cfg['fr_temp_dip']))
+
+            # Quenching della turbolenza bilanciato (manteniamo 50% di rumore per realismo)
+            eta_quench = 0.5
+            quenching_mask = 1.0 - Xi_mc * (1.0 - eta_quench)
+            d_rho_fluct_i *= quenching_mask
+            d_t_fluct_i *= quenching_mask
+
+            # CME-driven shock sul background
+            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * 0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']))
+            by_i *= shock_cme_profile_i
+            bz_i *= shock_cme_profile_i
+
+            v_jump_i = (cr_shock_cme_i - 1.0) * cme_cfg['cme_v_jump_scale']
+            vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
+
+            # --- 4. GENERAZIONE FLUX ROPE ---
             tau_fr_i = (t_array*dt - t_center_sec_i) / (fr_dur_h_i * 3600.0 / 2.0 + 1e-10)
-            idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.0)[0]
+            idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.5)[0]
 
-            if len(idx_fr_i) > 0:
+            if len(idx_fr_i) > 0 and fr_dur_h_i > 0:
                 cme_mask_i[idx_fr_i] = True
-                cme_bounds_h_i = (time_hours[idx_fr_i[0]], time_hours[idx_fr_i[-1]])
-                
+                cme_bounds_h_i = (cme_start_sec_i / 3600.0, cme_end_sec_i / 3600.0)
+
                 decay_profile_i = np.exp(-cme_cfg['asymmetry_factor'] * (tau_fr_i[idx_fr_i] + 1.0) / 2.0)
                 alpha_r_i = 2.4048 * np.abs(tau_fr_i[idx_fr_i])
                 b_axial_i = fr_amp_i * sp.j0(alpha_r_i) * decay_profile_i
-                b_poloidal_i = fr_amp_i * sp.j1(alpha_r_i) * np.sign(tau_fr_i[idx_fr_i]) * decay_profile_i
+                b_poloidal_i = np.where(np.abs(tau_fr_i[idx_fr_i]) <= 1.0, 
+                                        fr_amp_i * sp.j1(alpha_r_i) * np.sign(tau_fr_i[idx_fr_i]) * decay_profile_i, 
+                                        0.0)
 
                 n_x, n_y, n_z = np.cos(theta_fr), np.sin(theta_fr), 0.0
                 p1_x, p1_y, p1_z = -np.sin(theta_fr), np.cos(theta_fr), 0.0
@@ -1017,88 +1065,20 @@ def run_simulation(cfg):
                 pol_p1_i = b_poloidal_i * np.cos(phi_fr)
                 pol_p2_i = b_poloidal_i * np.sin(phi_fr)
 
-                # Array temporanei per i campi interni del flusso (espansi su tutto il dominio)
-                b_mc_x = np.zeros(n_points)
-                b_mc_y = np.zeros(n_points)
-                b_mc_z = np.zeros(n_points)
-                v_mc_x = np.zeros(n_points)
-                v_mc_y = np.zeros(n_points)
-                v_mc_z = np.zeros(n_points)
+                # Sovrapposizione del campo Lundquist (con smussamento Xi_mc ai bordi per evitare jump)
+                bx_i[idx_fr_i] += (b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x) * Xi_mc[idx_fr_i]
+                by_i[idx_fr_i] += (b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y) * Xi_mc[idx_fr_i]
+                bz_i[idx_fr_i] += (b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z) * Xi_mc[idx_fr_i]
 
-                b_mc_x[idx_fr_i] = b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x
-                b_mc_y[idx_fr_i] = b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y
-                b_mc_z[idx_fr_i] = b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z
-
-                v_mc_x[idx_fr_i] = -cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]
+                vx_i[idx_fr_i] -= (cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]) * Xi_mc[idx_fr_i]
 
                 if impact_dist_i > 0.0:
                     impact_azimuth_i = np.arctan2(lambda_probe_i - lambda_cme, phi_probe_i - phi_cme)
                     v_transverse_i = cme_cfg['fr_expansion_speed'] * (impact_dist_i / r_cme_i)
-                    v_mc_y[idx_fr_i] = v_transverse_i * np.cos(impact_azimuth_i)
-                    v_mc_z[idx_fr_i] = v_transverse_i * np.sin(impact_azimuth_i)
+                    vy_i[idx_fr_i] += (v_transverse_i * np.cos(impact_azimuth_i)) * Xi_mc[idx_fr_i]
+                    vz_i[idx_fr_i] += (v_transverse_i * np.sin(impact_azimuth_i)) * Xi_mc[idx_fr_i]
 
-                # --- C^infty TOPOLOGICAL BLENDING & VARIANCE QUENCHING ---
-                # Implementiamo l'esatto operatore topologico Xi(t) (smooth boxcar)
-                w_blend = (cme_cfg['shock_cme_width_pts'] * dt * 2.0) / (fr_dur_h_i * 3600.0 / 2.0 + 1e-10)
-                w_blend = max(w_blend, 0.01) # Limite minimo di stabilità per la tanh
-                
-                # Xi(t) vale 1.0 nel core del MC e scende dolcemente a 0.0 fuori
-                Xi_t = 0.5 * (np.tanh((tau_fr_i + 1.0) / w_blend) - np.tanh((tau_fr_i - 1.0) / w_blend))
-                
-                # 1. Topological blending for the magnetic field (replaces ambient field with coherent MC)
-                bx_i = bx_i * (1.0 - Xi_t) + b_mc_x * Xi_t
-                by_i = by_i * (1.0 - Xi_t) + b_mc_y * Xi_t
-                bz_i = bz_i * (1.0 - Xi_t) + b_mc_z * Xi_t
-                
-                # Le velocità cinematiche del MC si sommano semplicemente al bulk background
-                vx_i = vx_i + v_mc_x * Xi_t
-                vy_i = vy_i + v_mc_y * Xi_t
-                vz_i = vz_i + v_mc_z * Xi_t
-
-                # 2. Continuous thermodynamic depression operator (creates a smooth "bathtub" profile)
-                n_profile_i *= (1.0 - Xi_t * (1.0 - cme_cfg['fr_density_dip']))
-                t_profile_i *= (1.0 - Xi_t * (1.0 - cme_cfg['fr_temp_dip']))
-                
-                # 3. Variance quenching operator (eta_quench) explicitly shutting down cascade fluctuations
-                eta_quench = 0.05 # Sopprime il 95% del rumore termico all'interno del nucleo Low-Beta
-                quenching_mask = 1.0 - Xi_t * (1.0 - eta_quench)
-                d_rho_fluct_i *= quenching_mask
-                d_t_fluct_i *= quenching_mask
-                # ---------------------------------------------------------
-
-            # CME-driven shock and sheath generation on the SHIELD probes
-            cme_start_sec_i = t_center_sec_i - (fr_dur_h_i * 3600.0 / 2.0)
-            gap_sec_i = (cme_cfg['gap_shock_cme_hours'] * 3600.0) * r_au_i
-            shock_cme_time_sec_i = cme_start_sec_i - gap_sec_i
-            shock_cme_idx_i = int(shock_cme_time_sec_i / dt)
-
-            epd_shock_idx_i = shock_cme_idx_i
-
-            b_bg_local_i = np.sqrt(b0_x_i**2 + b0_y_i**2 + b0_z_i**2) + 1e-5
-            shock_lateral_decay = np.exp(-0.5 * (impact_dist_i / r_cme_i)**2)
-            cme_strength_i = (fr_amp_max_i * shock_lateral_decay) / np.mean(b_bg_local_i)
-            cr_shock_cme_i = np.clip(1.2 + (cme_strength_i * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
-
-            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
-            by_i *= shock_cme_profile_i
-            bz_i *= shock_cme_profile_i
-
-            v_jump_i = (cr_shock_cme_i - 1.0) * cme_cfg['cme_v_jump_scale']
-            vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
-
-            cme_start_idx_i = int(cme_start_sec_i / dt)
-
-            # --- C^infty TOPOLOGICAL SHEATH OPERATOR ---
-            # Crea un "bump" liscio e infinito-derivabile che accende la compressione
-            # esattamente sullo shock e la spegne dolcemente all'inizio della Magnetic Cloud.
-            Xi_sheath = 0.5 * (np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']) - 
-                               np.tanh((t_array - cme_start_idx_i) / cme_cfg['shock_cme_width_pts']))
-            
-            # Applichiamo il salto termodinamico di Rankine-Hugoniot in modo globale e C^infty
-            n_profile_i *= (1.0 + (cr_shock_cme_i - 1.0) * Xi_sheath)
-            t_profile_i *= (1.0 + (cr_shock_cme_i * cme_cfg['cme_sheath_t_scale'] - 1.0) * Xi_sheath)
-            # -------------------------------------------
-
+            # --- 5. RUMORE SHEATH ---
             if shock_cme_idx_i > 0 and cme_start_idx_i > shock_cme_idx_i:
                 sheath_len_i = cme_start_idx_i - shock_cme_idx_i
                 sheath_idx_i = shock_cme_idx_i + np.arange(sheath_len_i)
@@ -1117,7 +1097,6 @@ def run_simulation(cfg):
                     vz_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 25).randn(sheath_len_i) * noise_amp_i * cme_cfg['cme_sheath_v_perp_scale']
 
                     d_rho_fluct_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 26).randn(sheath_len_i) * noise_amp_i * cme_cfg['cme_sheath_n_scale']
-
                     d_t_fluct_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 27).randn(sheath_len_i) * noise_amp_i * float(cme_cfg['cme_sheath_t_fluct_scale'])
 
         # Solar wind plasma and magnetic field times series at the SHIELD probes
