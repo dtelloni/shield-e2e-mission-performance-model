@@ -1088,7 +1088,7 @@ def run_simulation(cfg):
                 fluct_z = bz_i[idx_fr_i] - mean_bz
 
                 # Operatore di Quenching: smorza SOLO le fluttuazioni ad alta frequenza al 15%
-                eta_quench_b = 0.15 
+                eta_quench_b = 0.30 
 
                 # Ricostruzione: media DC + rumore smorzato + Lundquist CME
                 bx_i[idx_fr_i] = mean_bx + fluct_x * eta_quench_b + (b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x)
