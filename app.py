@@ -1035,16 +1035,13 @@ def run_simulation(cfg):
             d_rho_fluct_i *= quenching_mask
             d_t_fluct_i *= quenching_mask
 
-            # CME-driven shock sul background (impulso temporale esatto)
-            pulse_profile_i = 0.5 * (np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']) - 
-                                     np.tanh((t_array - cme_end_idx_i) / cme_cfg['shock_cme_width_pts']))
-
-            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * pulse_profile_i
+            # CME-driven shock sul background
+            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * 0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']))
             by_i *= shock_cme_profile_i
             bz_i *= shock_cme_profile_i
 
             v_jump_i = (cr_shock_cme_i - 1.0) * cme_cfg['cme_v_jump_scale']
-            vx_i += v_jump_i * pulse_profile_i
+            vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
 
             # --- 4. GENERAZIONE FLUX ROPE ---
             theta_fr = np.radians(cme_cfg['theta_fr_deg'])
