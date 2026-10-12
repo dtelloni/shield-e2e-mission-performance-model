@@ -1068,39 +1068,35 @@ def run_simulation(cfg):
                 pol_p1_i = b_poloidal_i * np.cos(phi_fr)
                 pol_p2_i = b_poloidal_i * np.sin(phi_fr)
 
-                # Prepariamo i campi analitici della CME su tutto il dominio
-                b_mc_x = np.zeros(n_points)
-                b_mc_y = np.zeros(n_points)
-                b_mc_z = np.zeros(n_points)
+                # --- FILTRAGGIO DC/AC E QUENCHING IN B ---
+                # Estraiamo la media esatta (DC) del background locale
+                mean_bx = b0_x_i[idx_fr_i].copy()
+                mean_by = b0_y_i[idx_fr_i].copy()
+                mean_bz = b0_z_i[idx_fr_i].copy()
 
-                b_mc_x[idx_fr_i] = b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x
-                b_mc_y[idx_fr_i] = b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y
-                b_mc_z[idx_fr_i] = b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z
-
-                # --- FILTRAGGIO DC/AC E QUENCHING INTELLIGENTE ---
-                # Estraiamo la media esatta (DC) del background
-                mean_bx = b0_x_i
-                mean_by = b0_y_i * shock_cme_profile_i
-                mean_bz = b0_z_i * shock_cme_profile_i
+                if flg['include_shock'].lower() == 'y':
+                    mean_by *= shock_profile_i[idx_fr_i]
+                    mean_bz *= shock_profile_i[idx_fr_i]
+                
+                if flg['include_hcs'].lower() == 'y':
+                    mean_bx *= hcs_profile_i[idx_fr_i]
+                    mean_by *= hcs_profile_i[idx_fr_i]
 
                 # Isoliamo il puro rumore turbolento (AC)
-                fluct_x = bx_i - mean_bx
-                fluct_y = by_i - mean_by
-                fluct_z = bz_i - mean_bz
+                fluct_x = bx_i[idx_fr_i] - mean_bx
+                fluct_y = by_i[idx_fr_i] - mean_by
+                fluct_z = bz_i[idx_fr_i] - mean_bz
 
                 # Operatore di Quenching: smorza SOLO le fluttuazioni ad alta frequenza al 15%
-                eta_quench_b = 0.15
-                quenching_mask_b = 1.0 - Xi_mc * (1.0 - eta_quench_b)
+                eta_quench_b = 0.15 
 
-                # Ricostruzione fisica esatta:
-                # 1. Il campo medio passa dolcemente dalla Spirale di Parker (mean) al Flux Rope puro (b_mc)
-                # 2. Il rumore turbolento (fluct) viene stritolato dalla maschera di quenching
-                bx_i = mean_bx * (1.0 - Xi_mc) + b_mc_x * Xi_mc + fluct_x * quenching_mask_b
-                by_i = mean_by * (1.0 - Xi_mc) + b_mc_y * Xi_mc + fluct_y * quenching_mask_b
-                bz_i = mean_bz * (1.0 - Xi_mc) + b_mc_z * Xi_mc + fluct_z * quenching_mask_b
-                # -------------------------------------------------
+                # Ricostruzione: media DC + rumore smorzato + Lundquist CME
+                bx_i[idx_fr_i] = mean_bx + fluct_x * eta_quench_b + (b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x)
+                by_i[idx_fr_i] = mean_by + fluct_y * eta_quench_b + (b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y)
+                bz_i[idx_fr_i] = mean_bz + fluct_z * eta_quench_b + (b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z)
+                # ---------------------------------------------------------
 
-                vx_i[idx_fr_i] -= (cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]) * Xi_mc[idx_fr_i]
+                vx_i[idx_fr_i] -= cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]
 
                 if impact_dist_i > 0.0:
                     impact_azimuth_i = np.arctan2(lambda_probe_i - lambda_cme, phi_probe_i - phi_cme)
