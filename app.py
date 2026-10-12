@@ -1077,15 +1077,26 @@ def run_simulation(cfg):
                 b_mc_y[idx_fr_i] = b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y
                 b_mc_z[idx_fr_i] = b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z
 
-                # Operatore topologico di Quenching per il Campo Magnetico
-                # Sfuma via il campo background (lasciando un 15% di rumore residuo realistico)
+                # --- FILTRAGGIO DC/AC E QUENCHING INTELLIGENTE ---
+                # Estraiamo la media esatta (DC) del background, includendo l'eventuale compressione dell'urto
+                mean_bx = b0_x_i
+                mean_by = b0_y_i * shock_cme_profile_i
+                mean_bz = b0_z_i * shock_cme_profile_i
+
+                # Isoliamo il puro rumore turbolento (AC)
+                fluct_x = bx_i - mean_bx
+                fluct_y = by_i - mean_by
+                fluct_z = bz_i - mean_bz
+
+                # Operatore di Quenching: smorza SOLO le fluttuazioni
                 eta_quench_b = 0.15
                 quenching_mask_b = 1.0 - Xi_mc * (1.0 - eta_quench_b)
 
-                # Blending C^\infty tra il background stocastico e il campo magnetico coerente
-                bx_i = bx_i * quenching_mask_b + b_mc_x * Xi_mc
-                by_i = by_i * quenching_mask_b + b_mc_y * Xi_mc
-                bz_i = bz_i * quenching_mask_b + b_mc_z * Xi_mc
+                # Ricostruzione finale: Background continuo + Rumore smorzato + Lundquist CME
+                bx_i = mean_bx + fluct_x * quenching_mask_b + b_mc_x * Xi_mc
+                by_i = mean_by + fluct_y * quenching_mask_b + b_mc_y * Xi_mc
+                bz_i = mean_bz + fluct_z * quenching_mask_b + b_mc_z * Xi_mc
+                # -------------------------------------------------
 
                 vx_i[idx_fr_i] -= (cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]) * Xi_mc[idx_fr_i]
 
