@@ -1068,10 +1068,24 @@ def run_simulation(cfg):
                 pol_p1_i = b_poloidal_i * np.cos(phi_fr)
                 pol_p2_i = b_poloidal_i * np.sin(phi_fr)
 
-                # Sovrapposizione del campo Lundquist (con smussamento Xi_mc ai bordi per evitare jump)
-                bx_i[idx_fr_i] += (b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x) * Xi_mc[idx_fr_i]
-                by_i[idx_fr_i] += (b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y) * Xi_mc[idx_fr_i]
-                bz_i[idx_fr_i] += (b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z) * Xi_mc[idx_fr_i]
+                # Prepariamo i campi analitici della CME su tutto il dominio
+                b_mc_x = np.zeros(n_points)
+                b_mc_y = np.zeros(n_points)
+                b_mc_z = np.zeros(n_points)
+
+                b_mc_x[idx_fr_i] = b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x
+                b_mc_y[idx_fr_i] = b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y
+                b_mc_z[idx_fr_i] = b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z
+
+                # Operatore topologico di Quenching per il Campo Magnetico
+                # Sfuma via il campo background (lasciando un 15% di rumore residuo realistico)
+                eta_quench_b = 0.15
+                quenching_mask_b = 1.0 - Xi_mc * (1.0 - eta_quench_b)
+
+                # Blending C^\infty tra il background stocastico e il campo magnetico coerente
+                bx_i = bx_i * quenching_mask_b + b_mc_x * Xi_mc
+                by_i = by_i * quenching_mask_b + b_mc_y * Xi_mc
+                bz_i = bz_i * quenching_mask_b + b_mc_z * Xi_mc
 
                 vx_i[idx_fr_i] -= (cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]) * Xi_mc[idx_fr_i]
 
