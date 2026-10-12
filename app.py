@@ -1051,7 +1051,7 @@ def run_simulation(cfg):
             phi_fr = np.radians(cme_cfg['phi_fr_deg'])
 
             tau_fr_i = (t_array*dt - t_center_sec_i) / (fr_dur_h_i * 3600.0 / 2.0 + 1e-10)
-            idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.5)[0]
+            idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.0)[0]
 
             if len(idx_fr_i) > 0 and fr_dur_h_i > 0:
                 cme_mask_i[idx_fr_i] = True
