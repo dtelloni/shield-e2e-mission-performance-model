@@ -441,7 +441,7 @@ with st.sidebar.expander("💥 Coronal Mass Ejection (CME) @ 1 au", expanded=Fal
     fr_dur_max_h = st.number_input("CME maximum duration [h]", value=15.0, help="Total transit duration if the CME is crossed perfectly along its center")
     fr_expansion_speed = st.number_input("CME radial expansion speed [km/s]", value=40.0, help="Internal expansion speed of the CME (generates the classic sawtooth profile)")
     fr_density_dip = st.slider("CME density drop (fraction)", 0.1, 1.0, 0.4, help="Fraction of plasma density dip inside the CME (typically more tenuous than the surrounding wind)")
-    fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.05, 1.0, 0.1, help="Fraction of plasma temperature dip inside the CME (which expands and cools)")
+    fr_temp_dip = st.slider("CME temperature drop (fraction)", 0.1, 1.0, 0.4, help="Fraction of plasma temperature dip inside the CME (which expands and cools)")
 
     st.markdown("**Internal flux rope & shock parameters**")
     theta_fr_deg = st.number_input("Flux rope tilt angle (theta) [deg]", value=90.0, help="Tilt of the CME flux rope cylinder axis (90° = axis in the YZ plane perpendicular to the radial direction)")
@@ -454,7 +454,7 @@ with st.sidebar.expander("💥 Coronal Mass Ejection (CME) @ 1 au", expanded=Fal
 
     st.markdown("**CME sheath region**")
     cme_sheath_n_scale = st.number_input("Sheath density fluctuation scale", value=2.0, help="Amplification factor of density fluctuations in the CME turbulent sheath")
-    cme_sheath_t_scale = st.number_input("Sheath bulk heating factor", value=2.5, help="Multiplicative factor for the average heating of the compressed plasma in the CME turbulent sheath")
+    cme_sheath_t_scale = st.number_input("Sheath bulk heating factor", value=1.5, help="Multiplicative factor for the average heating of the compressed plasma in the CME turbulent sheath")
     cme_sheath_t_fluct_scale = st.number_input("Sheath thermal fluctuation amplitude [K]", value=50000.0, help="Amplitude of the thermal noise added in the CME sheath region")
     cme_sheath_v_par_scale = st.number_input("Sheath parallel velocity turbulence [km/s]", value=40.0, help="Level of longitudinal kinematic noise added to the CME sheath")
     cme_sheath_v_perp_scale = st.number_input("Sheath transverse velocity turbulence [km/s]", value=20.0, help="Level of transverse kinematic noise (flow deflections) added to the CME sheath")
