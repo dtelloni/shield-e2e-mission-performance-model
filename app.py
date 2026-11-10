@@ -699,10 +699,19 @@ def run_simulation(cfg):
     v_fast = np.zeros(n_points)
     shock_idx = -1
 
+    v_avg_est = (bg['v_slow_target'] + bg['v_fast_target']) / 2.0
+    delays_est = []
+    for i in range(num_probes):
+        dR_km = (1.0 - r_probes[i]) * au_to_km
+        dt_R = dR_km / v_avg_est
+        lon_wrapped_est = (lon_probes[i] + 180) % 360 - 180
+        dt_L = np.radians(lon_wrapped_est) / bg['omega_sun']
+        delays_est.append(dt_R - dt_L)
+    mid_delay = (np.max(delays_est) + np.min(delays_est)) / 2.0
+
     if flg['include_shock'].lower() == 'y':
-        rng_shock = np.random.RandomState(master_seed + 1)
-        margin_shock = int(n_points * 0.1)
-        shock_idx = margin_shock + int(rng_shock.rand() * (n_points - 2 * margin_shock))
+        shock_time_sec = (n_points * dt) / 2.0 - mid_delay
+        shock_idx = shock_time_sec / dt
 
         v_fast = 0.5 * (1.0 + np.tanh((t_array - shock_idx) / cfg['cir_shock']['shock_width_pts']))
     else:
@@ -728,13 +737,13 @@ def run_simulation(cfg):
 
     # HCS/HPS at 1 au
     hcs_profile = np.ones(n_points)
+    hcs_idx = -1
 
     if flg['include_hcs'].lower() == 'y':
         hcs_cfg = cfg['hcs']
-        rng_hcs = np.random.RandomState(master_seed + 2)
-        margin_hcs = int(n_points * 0.1)
-        hcs_idx = margin_hcs + int(rng_hcs.rand() * (n_points - 2 * margin_hcs))
-        hcs_time_h = time_hours[hcs_idx]
+        hcs_time_sec = (n_points * dt) / 2.0 - mid_delay
+        hcs_idx = hcs_time_sec / dt
+        hcs_time_h = hcs_idx * dt / 3600.0
 
         hcs_profile = -1.0 * np.tanh((t_array - hcs_idx) / hcs_cfg['hcs_width_pts'])
 
@@ -804,24 +813,34 @@ def run_simulation(cfg):
 
         # 1. Radial shift
         delta_r_km = (1.0 - r_au_i) * au_to_km
-        shift_rad_sec = delta_r_km / v_sw_profile
+        shift_rad_sec = delta_r_km / v_avg_est
 
-        # 2. Co-rotating (latituinal) shift
-        shift_lon_sec = lon_rad_i / bg['omega_sun']
+        # 2. Co-rotating (longitudinal) shift
+        lon_wrapped_i = (lon_probes[i] + 180) % 360 - 180
+        shift_lon_sec = np.radians(lon_wrapped_i) / bg['omega_sun']
 
-        # Time shift of the 1 au profiles on the SHIELD probes
+        # Exact linear mapping of the local probe time to the 1 AU reference frame
         probe_time_sec = time_sec - shift_rad_sec + shift_lon_sec
 
-        sort_idx = np.argsort(probe_time_sec)
-        probe_t_sorted = probe_time_sec[sort_idx]
+        # Exact analytical evaluation
+        if flg['include_shock'].lower() == 'y':
+            v_fast_i = 0.5 * (1.0 + np.tanh((probe_time_sec / dt - shock_idx) / cfg['cir_shock']['shock_width_pts']))
+        else:
+            v_fast_i = np.ones(n_points) if flg['wind_type'].lower() == 'fast' else np.zeros(n_points)
 
-        v_sw_profile_i = np.interp(time_sec, probe_t_sorted, v_sw_profile)
-        r_profile_i = np.interp(time_sec, probe_t_sorted, r_profile)
-        mag_comp_profile_i = np.interp(time_sec, probe_t_sorted, mag_comp_profile)
-        n_profile_i = np.interp(time_sec, probe_t_sorted, n_profile)
-        t_profile_i = np.interp(time_sec, probe_t_sorted, t_profile)
-        v_fast_i = np.interp(time_sec, probe_t_sorted, v_fast)
         v_slow_i = 1.0 - v_fast_i
+
+        v_sw_profile_i = bg['v_slow_target'] * v_slow_i + bg['v_fast_target'] * v_fast_i
+        r_profile_i = bg['r_slow'] * v_slow_i + bg['r_fast'] * v_fast_i
+        mag_comp_profile_i = bg['mag_comp_slow'] * v_slow_i + bg['mag_comp_fast'] * v_fast_i
+        n_profile_i = bg['n_slow_target'] * v_slow_i + bg['n_fast_target'] * v_fast_i
+        t_profile_i = bg['t_slow_target'] * v_slow_i + bg['t_fast_target'] * v_fast_i
+
+        if flg['include_hcs'].lower() == 'y':
+            hcs_cfg = cfg['hcs']
+            hps_exp_i = np.exp(-((probe_time_sec / dt - hcs_idx) / (hcs_cfg['hcs_width_pts'] * 1.5))**2)
+            n_profile_i += hcs_cfg['hps_density_peak'] * hps_exp_i
+            t_profile_i -= (t_profile_i * (1.0 - hcs_cfg['hps_temp_dip'])) * hps_exp_i
 
         base_seed_i = master_seed + (i * 100)
 
@@ -906,9 +925,7 @@ def run_simulation(cfg):
         # Time shift of the 1 au CIR shock profile on the SHIELD probes
         if flg['include_shock'].lower() == 'y':
             cr_shock = cfg['cir_shock']['compression_ratio_shock']
-
-            shock_profile = 1.0 * v_slow + cr_shock * v_fast
-            shock_profile_i = np.interp(time_sec, probe_t_sorted, shock_profile)
+            shock_profile_i = 1.0 * v_slow_i + cr_shock * v_fast_i
 
             by_i *= shock_profile_i
             bz_i *= shock_profile_i
@@ -917,7 +934,7 @@ def run_simulation(cfg):
 
         # Time shift of the 1 au HCS/HPS crossing profile on the SHIELD probes
         if flg['include_hcs'].lower() == 'y':
-            hcs_profile_i = np.interp(time_sec, probe_t_sorted, hcs_profile)
+            hcs_profile_i = -1.0 * np.tanh((probe_time_sec / dt - hcs_idx) / cfg['hcs']['hcs_width_pts'])
 
             bx_i *= hcs_profile_i
             by_i *= hcs_profile_i
@@ -974,20 +991,72 @@ def run_simulation(cfg):
                 fr_dur_h_i = 0.0
                 fr_amp_i = 0.0
 
-            # CME-embedded flux rope generation on the SHIELD probes
+            # 1. Definition of CME times
+            cme_start_sec_i = t_center_sec_i - (fr_dur_h_i * 3600.0 / 2.0)
+            cme_end_sec_i = t_center_sec_i + (fr_dur_h_i * 3600.0 / 2.0)
+            cme_start_idx_i = int(cme_start_sec_i / dt)
+            cme_end_idx_i = int(cme_end_sec_i / dt)
+
+            gap_sec_i = (cme_cfg['gap_shock_cme_hours'] * 3600.0) * r_au_i
+            shock_cme_time_sec_i = cme_start_sec_i - gap_sec_i
+            shock_cme_idx_i = int(shock_cme_time_sec_i / dt)
+            epd_shock_idx_i = shock_cme_idx_i
+
+            # 2. Global topological operators C^\infty
+            # Sheath (from shock_cme_idx_i to cme_start_idx_i)
+            fade_sheath = max(10.0, cme_cfg['shock_cme_width_pts'] * 2.0)
+            Xi_sheath = 0.5 * (np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']) -
+                               np.tanh((t_array - cme_start_idx_i) / fade_sheath))
+
+            # Magnetic Cloud (from cme_start_idx_i to cme_end_idx_i)
+            fade_mc = max(10.0, (fr_dur_h_i * 3600.0 / dt) * 0.05)
+            Xi_mc = 0.5 * (np.tanh((t_array - cme_start_idx_i) / fade_mc) -
+                           np.tanh((t_array - cme_end_idx_i) / fade_mc))
+
+            # 3. Thermodynamics
+            b_bg_local_i = np.sqrt(b0_x_i**2 + b0_y_i**2 + b0_z_i**2) + 1e-5
+            shock_lateral_decay = np.exp(-0.5 * (impact_dist_i / r_cme_i)**2)
+            cme_strength_i = (fr_amp_max_i * shock_lateral_decay) / np.mean(b_bg_local_i)
+            cr_shock_cme_i = np.clip(1.2 + (cme_strength_i * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
+
+            # Density and temperature
+            n_profile_i *= (1.0 + (cr_shock_cme_i - 1.0) * Xi_sheath)
+            n_profile_i *= (1.0 - Xi_mc * (1.0 - cme_cfg['fr_density_dip']))
+
+            t_profile_i *= (1.0 + (cr_shock_cme_i * cme_cfg['cme_sheath_t_scale'] - 1.0) * Xi_sheath)
+            t_profile_i *= (1.0 - Xi_mc * (1.0 - cme_cfg['fr_temp_dip']))
+
+            # Turbulence quenching
+            eta_quench = 0.5
+            quenching_mask = 1.0 - Xi_mc * (1.0 - eta_quench)
+            d_rho_fluct_i *= quenching_mask
+            d_t_fluct_i *= quenching_mask
+
+            # CME-driven shock on the background
+            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * 0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts']))
+            by_i *= shock_cme_profile_i
+            bz_i *= shock_cme_profile_i
+
+            v_jump_i = (cr_shock_cme_i - 1.0) * cme_cfg['cme_v_jump_scale']
+            vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
+
+            # 4. Flux rope generation
             theta_fr = np.radians(cme_cfg['theta_fr_deg'])
             phi_fr = np.radians(cme_cfg['phi_fr_deg'])
 
             tau_fr_i = (t_array*dt - t_center_sec_i) / (fr_dur_h_i * 3600.0 / 2.0 + 1e-10)
             idx_fr_i = np.where(np.abs(tau_fr_i) <= 1.0)[0]
 
-            if len(idx_fr_i) > 0:
+            if len(idx_fr_i) > 0 and fr_dur_h_i > 0:
                 cme_mask_i[idx_fr_i] = True
-                cme_bounds_h_i = (time_hours[idx_fr_i[0]], time_hours[idx_fr_i[-1]])
+                cme_bounds_h_i = (cme_start_sec_i / 3600.0, cme_end_sec_i / 3600.0)
+
                 decay_profile_i = np.exp(-cme_cfg['asymmetry_factor'] * (tau_fr_i[idx_fr_i] + 1.0) / 2.0)
                 alpha_r_i = 2.4048 * np.abs(tau_fr_i[idx_fr_i])
                 b_axial_i = fr_amp_i * sp.j0(alpha_r_i) * decay_profile_i
-                b_poloidal_i = fr_amp_i * sp.j1(alpha_r_i) * np.sign(tau_fr_i[idx_fr_i]) * decay_profile_i
+                b_poloidal_i = np.where(np.abs(tau_fr_i[idx_fr_i]) <= 1.0,
+                                        fr_amp_i * sp.j1(alpha_r_i) * np.sign(tau_fr_i[idx_fr_i]) * decay_profile_i,
+                                        0.0)
 
                 n_x, n_y, n_z = np.cos(theta_fr), np.sin(theta_fr), 0.0
                 p1_x, p1_y, p1_z = -np.sin(theta_fr), np.cos(theta_fr), 0.0
@@ -996,43 +1065,41 @@ def run_simulation(cfg):
                 pol_p1_i = b_poloidal_i * np.cos(phi_fr)
                 pol_p2_i = b_poloidal_i * np.sin(phi_fr)
 
-                bx_i[idx_fr_i] += b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x
-                by_i[idx_fr_i] += b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y
-                bz_i[idx_fr_i] += b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z
+                # DC/AC filtering and quenching in B
+                mean_bx = b0_x_i[idx_fr_i].copy()
+                mean_by = b0_y_i[idx_fr_i].copy()
+                mean_bz = b0_z_i[idx_fr_i].copy()
+
+                if flg['include_shock'].lower() == 'y':
+                    mean_by *= shock_profile_i[idx_fr_i]
+                    mean_bz *= shock_profile_i[idx_fr_i]
+
+                if flg['include_hcs'].lower() == 'y':
+                    mean_bx *= hcs_profile_i[idx_fr_i]
+                    mean_by *= hcs_profile_i[idx_fr_i]
+
+                # Pure turbulent noise (AC)
+                fluct_x = bx_i[idx_fr_i] - mean_bx
+                fluct_y = by_i[idx_fr_i] - mean_by
+                fluct_z = bz_i[idx_fr_i] - mean_bz
+
+                # Quenching pperator: attenuates only high-frequency fluctuations by 30%
+                eta_quench_b = 0.30
+
+                # Reconstruction: DC average + damped noise + Lundquist CME
+                bx_i[idx_fr_i] = mean_bx + fluct_x * eta_quench_b + (b_axial_i*n_x + pol_p1_i*p1_x + pol_p2_i*p2_x)
+                by_i[idx_fr_i] = mean_by + fluct_y * eta_quench_b + (b_axial_i*n_y + pol_p1_i*p1_y + pol_p2_i*p2_y)
+                bz_i[idx_fr_i] = mean_bz + fluct_z * eta_quench_b + (b_axial_i*n_z + pol_p1_i*p1_z + pol_p2_i*p2_z)
 
                 vx_i[idx_fr_i] -= cme_cfg['fr_expansion_speed'] * tau_fr_i[idx_fr_i]
 
                 if impact_dist_i > 0.0:
                     impact_azimuth_i = np.arctan2(lambda_probe_i - lambda_cme, phi_probe_i - phi_cme)
                     v_transverse_i = cme_cfg['fr_expansion_speed'] * (impact_dist_i / r_cme_i)
-                    vy_i[idx_fr_i] += v_transverse_i * np.cos(impact_azimuth_i)
-                    vz_i[idx_fr_i] += v_transverse_i * np.sin(impact_azimuth_i)
+                    vy_i[idx_fr_i] += (v_transverse_i * np.cos(impact_azimuth_i)) * Xi_mc[idx_fr_i]
+                    vz_i[idx_fr_i] += (v_transverse_i * np.sin(impact_azimuth_i)) * Xi_mc[idx_fr_i]
 
-                n_profile_i[idx_fr_i] *= cme_cfg['fr_density_dip']
-                t_profile_i[idx_fr_i] *= cme_cfg['fr_temp_dip']
-
-            # CME-driven shock and sheath generation on the SHIELD probes
-            cme_start_sec_i = t_center_sec_i - (fr_dur_h_i * 3600.0 / 2.0)
-            gap_sec_i = (cme_cfg['gap_shock_cme_hours'] * 3600.0) * r_au_i
-            shock_cme_time_sec_i = cme_start_sec_i - gap_sec_i
-            shock_cme_idx_i = int(shock_cme_time_sec_i / dt)
-
-            epd_shock_idx_i = shock_cme_idx_i
-
-            b_bg_local_i = np.sqrt(b0_x_i**2 + b0_y_i**2 + b0_z_i**2) + 1e-5
-            shock_lateral_decay = np.exp(-0.5 * (impact_dist_i / r_cme_i)**2)
-            cme_strength_i = (fr_amp_max_i * shock_lateral_decay) / np.mean(b_bg_local_i)
-            cr_shock_cme_i = np.clip(1.2 + (cme_strength_i * cme_cfg['cme_shock_efficiency']), a_min=None, a_max=3.5)
-
-            shock_cme_profile_i = 1.0 + (cr_shock_cme_i - 1.0) * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
-            by_i *= shock_cme_profile_i
-            bz_i *= shock_cme_profile_i
-
-            v_jump_i = (cr_shock_cme_i - 1.0) * cme_cfg['cme_v_jump_scale']
-            vx_i += v_jump_i * (0.5 * (1.0 + np.tanh((t_array - shock_cme_idx_i) / cme_cfg['shock_cme_width_pts'])))
-
-            cme_start_idx_i = int(cme_start_sec_i / dt)
-
+            # 5. Noise sheath
             if shock_cme_idx_i > 0 and cme_start_idx_i > shock_cme_idx_i:
                 sheath_len_i = cme_start_idx_i - shock_cme_idx_i
                 sheath_idx_i = shock_cme_idx_i + np.arange(sheath_len_i)
@@ -1050,10 +1117,7 @@ def run_simulation(cfg):
                     vy_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 24).randn(sheath_len_i) * noise_amp_i * cme_cfg['cme_sheath_v_perp_scale']
                     vz_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 25).randn(sheath_len_i) * noise_amp_i * cme_cfg['cme_sheath_v_perp_scale']
 
-                    n_profile_i[sheath_idx_i] *= shock_cme_profile_i[sheath_idx_i]
                     d_rho_fluct_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 26).randn(sheath_len_i) * noise_amp_i * cme_cfg['cme_sheath_n_scale']
-
-                    t_profile_i[sheath_idx_i] *= shock_cme_profile_i[sheath_idx_i] * cme_cfg['cme_sheath_t_scale']
                     d_t_fluct_i[sheath_idx_i] += np.random.RandomState(base_seed_i + 27).randn(sheath_len_i) * noise_amp_i * float(cme_cfg['cme_sheath_t_fluct_scale'])
 
         # Solar wind plasma and magnetic field times series at the SHIELD probes
@@ -1490,8 +1554,8 @@ def plot_flatness(ax, t, flat, title):
     ax.axhline(3.0, color='b', linestyle='--')
     ax.text(min(t)*1.2, 3.3, 'Gaussian threshold (=3)', color='b')
     ax.set_title(title)
-    ax.set_ylabel(r'$Flatness$')
-    ax.set_xlabel(r'$Time scale$ [min]')
+    ax.set_ylabel(r'$\mathcal{F}(\tau)$')
+    ax.set_xlabel(r'$Time scale\,\,\tau$ [min]')
 
 def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.loglog(f, mag_comp, 'k-')
@@ -1499,7 +1563,7 @@ def plot_mag_compressibility(ax, f, mag_comp, title):
     ax.axhline(mean_comp, color='r', linestyle='--')
     ax.text(min(f)*1.5, mean_comp*1.5, f'Average={mean_comp:.3f}', color='r')
     ax.set_title(title)
-    ax.set_ylabel(r'$C$')
+    ax.set_ylabel(r'$C_{B}$')
     ax.set_xlabel(r'$Frequency\,\,[Hz]$')
 
 def plot_epd(ax, x, f_he, f_le, title, cme_bounds=None, shock_idx=None, **kwargs):
@@ -1861,7 +1925,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig04, axs04 = plt.subplots(1, 2, figsize=(10, 4))
                 fig04.suptitle(f'Solar wind plasma density at {r_probes[p_idx]:.2f} au')
@@ -1912,7 +1976,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig06, axs06 = plt.subplots(1, 2, figsize=(10, 4))
                 fig06.suptitle(f'Solar wind plasma temperature at {r_probes[p_idx]:.2f} au')
@@ -2076,7 +2140,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig11, axs11 = plt.subplots(1, 2, figsize=(10, 4))
                 fig11.suptitle(f'Acquired solar wind plasma density at {r_probes[p_idx]:.2f} au')
@@ -2114,7 +2178,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig12, axs12 = plt.subplots(1, 2, figsize=(10, 4))
                 fig12.suptitle(f'Acquired solar wind plasma temperature at {r_probes[p_idx]:.2f} au')
@@ -2163,7 +2227,7 @@ if st.session_state.get('sim_completed', False):
 
     with tab_main_3:
         tab_B_dl, tab_V_dl, tab_N_dl, tab_T_dl, tab_SEP_dl = st.tabs(["Magnetic field", "Solar wind velocity", "Density", "Temperature", "Particle"])
- 
+
         with tab_B_dl:
             if selected_probe == "All probes":
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
@@ -2297,7 +2361,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig18, axs18 = plt.subplots(1, 2, figsize=(10, 4))
                 fig18.suptitle(f'Downlinked solar wind plasma density at {r_probes[p_idx]:.2f} au')
@@ -2348,7 +2412,7 @@ if st.session_state.get('sim_completed', False):
                 st.markdown("---")
             else:
                 p_idx = int(selected_probe.split(" ")[1]) - 1
-                
+
                 # Time series
                 fig20, axs20 = plt.subplots(1, 2, figsize=(10, 4))
                 fig20.suptitle(f'Downlinked solar wind plasma temperature at {r_probes[p_idx]:.2f} au')
@@ -2564,7 +2628,7 @@ if st.session_state.get('sim_completed', False):
             out_data = np.column_stack(data_columns)
 
             columns_legend = "\n".join([f" {i+1}: {name}" for i, name in enumerate(header_names)])
-            
+
             full_header = (
                 f"SHIELD Mission - Time series export\n"
                 f"Probe: {p_idx + 1} | Heliocentric distance: {r_probes[p_idx]:.2f} au | Heliographic longitute: {lon_probes[i]:.2f}°\n"
