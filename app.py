@@ -1258,7 +1258,10 @@ def build_pla_grid(pla_cfg):
 
     ux_3d = u_ms[:, None, None] * cos_t[None, :, None] * cos_p[None, None, :]
     uy_3d = u_ms[:, None, None] * cos_t[None, :, None] * sin_p[None, None, :]
-    uz_3d = u_ms[:, None, None] * sin_t[None, :, None]
+    uz_3d = np.broadcast_to(
+        u_ms[:, None, None] * sin_t[None, :, None],
+        (n_e, n_theta, n_phi),
+    ).copy()
 
     # Phase-space volume element d^3u = U^2 dU' cos(Theta) dTheta' dPhi' [m^3 s^-3]
     d3u_3d = (
