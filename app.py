@@ -2308,7 +2308,7 @@ def main():
 
             # --- Part A: Interactive Figure 2 Analog (Nicolaou et al., 2020) ---
             st.markdown("---")
-            st.markdown("### 2D Instrument Count Distributions (Analog of Figure 2, Nicolaou et al., 2020)")
+            st.markdown("### 2D Instrument Count Distributions")
 
             n_pts_ts = len(time_h)
             snap_idx = st.slider(
