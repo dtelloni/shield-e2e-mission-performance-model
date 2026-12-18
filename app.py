@@ -1656,7 +1656,7 @@ def plot_pla_timeseries_comparison(
         ax_bot.plot(time_h, ratio, color="tab:blue", linewidth=0.85)
         ax_bot.axhline(1.0, color="black", linestyle="--", linewidth=0.9)
         ax_bot.axhspan(0.8, 1.2, color="green", alpha=0.10, label=r"$\pm 20\%$ band")
-        ax_bot.set_ylabel(r"$\mathrm{Derived}/\mathrm{Input}$")
+        ax_bot.set_ylabel(r"$\mathrm{Meas}/\mathrm{Input}$")
         ax_bot.set_ylim(0.4, 1.6)
         ax_bot.legend(loc="upper right", fontsize="x-small")
 
@@ -1685,7 +1685,7 @@ def plot_pla_timeseries_comparison(
 def main():
     import streamlit as st
 
-    st.set_page_config(page_title="Multi-Scale Heliospheric Model", layout="wide")
+    st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
 
     @st.cache_data
     def load_orbit_data():
@@ -1942,7 +1942,7 @@ def main():
         "hcs_si_offset_h": hcs_si_offset_h,
     })
 
-    st.title("Multi-Scale Heliospheric & Plasma Analyzer Simulator")
+    st.title("SHIELD E2E Mission Performance Model")
     st.markdown(
         r"Generates synthetic multi-point solar wind time series coupling analytical large-scale "
         r"heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) with "
@@ -2509,7 +2509,7 @@ def main():
 
                 with ptab_vcomp:
                     fig_vx = plot_pla_timeseries_comparison(
-                        time_h, vx_in, vx_m, r"$V_x$ — Synthetic vs PLA Measured",
+                        time_h, vx_in, vx_m, r"$V_x$ — Synthetic input vs PLA Measured",
                         r"$V_x\,\,[\mathrm{km\,s}^{-1}]$", show_zero=True,
                         cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
                     )
