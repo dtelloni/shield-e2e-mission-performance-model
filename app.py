@@ -1485,7 +1485,7 @@ def run_pla_timeseries(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, batch_size=2
 
 # ================================================
 # == 2C. MAGNETOMETER (MAG) TRANSFER ENGINE     ==
-# ==     (Vigil / SHIELD Dual-Sensor Heritage)  ==
+# ==     (Vigil / SolO Dual-Sensor Heritage)    ==
 # ================================================
 
 MAG_PRESETS = {
@@ -1511,7 +1511,7 @@ MAG_PRESETS = {
 
 
 def default_mag_config():
-    """Default dual-sensor fluxgate magnetometer parameters (Vigil / SHIELD heritage)."""
+    """Default dual-sensor fluxgate magnetometer parameters (Vigil / SolO heritage)."""
     return {
         "dual_sensor": True,
         "d_obs_m": 7.0,
@@ -1862,7 +1862,7 @@ def estimate_offset_davis_smith(b_vec, dt, window_min=60.0, alfven_thr=0.35, mas
     }
 
 def run_mag_timeseries(bx, by, bz, dt, mag_cfg, stationary_mask=None):
-    """Runs the Vigil/SHIELD dual-sensor magnetometer forward and inverse pipeline."""
+    """Runs the Vigil/SolO dual-sensor magnetometer forward and inverse pipeline."""
     rng = np.random.default_rng(int(mag_cfg.get("mag_seed", 2026)))
     b_true = np.column_stack([bx, by, bz]).astype(float)
     n_pts = len(b_true)
@@ -2457,7 +2457,7 @@ def main():
           and numerical 3D integration over $(U, \Theta, \Phi)$ to recover the "measured" moments
           $(n_{\mathrm{meas}}, \mathbf{V}_{\mathrm{meas}}, T_{\mathrm{meas}})$ and test ground-segment CME DBM forecasting.
 
-        **Dual-Sensor Fluxgate Magnetometer (MAG) transfer function (Vigil / SHIELD heritage):**
+        **Dual-Sensor Fluxgate Magnetometer (MAG) transfer function (Vigil / SolO heritage):**
         - **Forward sensor model (OBS & IBS):** for each triaxial fluxgate $s \in \{\mathrm{OBS}, \mathrm{IBS}\}$
           mounted along a boom of length $d_{\mathrm{OBS}}$ (default $7.0\ \mathrm{m}$, Vigil heritage; Eastwood et al., 2024):
           $$\mathbf{B}_{\mathrm{raw},s}(t) = \mathcal{Q}_{\Delta B,\, B_{\max}}\!\Big[\,\mathbf{M}_s\,\big((\mathcal{H}*\mathbf{B}_{\mathrm{true}})(t) + \mathbf{B}_{\mathrm{SC},s}(t)\big) + \mathbf{O}_{0,s} + \mathbf{O}_{\mathrm{drift},s}(t) + \boldsymbol{\eta}_{\mathrm{FGM},s}(t)\,\Big],$$
@@ -2690,7 +2690,7 @@ def main():
         r"heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) with "
         r"inertial-range multifractal turbulence ($\tau \le T_{\mathrm{break}}$), and simulates "
         r"in-situ observations via both a Top-Hat Electrostatic Plasma Analyzer (PLA) transfer function "
-        r"and a Dual-Sensor Fluxgate Magnetometer (MAG, Vigil / SHIELD heritage) transfer function."
+        r"and a Dual-Sensor Fluxgate Magnetometer (MAG, Vigil / SolO heritage) transfer function."
     )
     st.markdown("---")
 
@@ -3310,11 +3310,11 @@ def main():
                 st.info("Instrument parameters or selected node changed. Click the button above to recompute the full PLA time series.")
 
 
-        # =======================================================
-        # TAB 3: MAGNETOMETER (MAG) TRANSFER FUNCTION (VIGIL/SHIELD)
-        # =======================================================
+        # ========================================================
+        # TAB 3: MAGNETOMETER (MAG) TRANSFER FUNCTION (VIGIL/SolO)
+        # ========================================================
         with main_tab_mag:
-            st.markdown("### Dual-Sensor Fluxgate Magnetometer (MAG) Transfer Function (Vigil / SHIELD Heritage)")
+            st.markdown("### Dual-Sensor Fluxgate Magnetometer (MAG) Transfer Function (Vigil / SolO Heritage)")
             st.markdown(
                 r"Models outboard (OBS) and inboard (IBS) triaxial fluxgate sensors mounted along a boom "
                 r"with a 12-parameter calibration matrix, colored $1/f$ + white noise, thermal offset drift, "
@@ -3690,7 +3690,7 @@ def main():
                 mag_arr = np.column_stack(mag_cols)
                 mag_legend = "\n".join(f" {k+1}: {name}" for k, name in enumerate(mag_headers))
                 mag_hdr = (
-                    f"MAG Transfer Function Output (Vigil / SHIELD Dual-Sensor)\n"
+                    f"MAG Transfer Function Output (Vigil / SolO Dual-Sensor)\n"
                     f"Node: {mag_idx+1} | r = {r_probes[mag_idx]:.2f} au | lon = {lon_probes[mag_idx]:.2f} deg\n"
                     f"Dual-sensor: {mag_cfg['dual_sensor']} | d_OBS = {mag_cfg['d_obs_m']} m | d_IBS = {mag_cfg['d_ibs_m']} m | "
                     f"Grad: {mag_cfg['grad_method']} | D-S offset: {mag_cfg['enable_ds_offset']}\n"
