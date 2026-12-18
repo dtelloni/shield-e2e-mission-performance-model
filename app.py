@@ -1482,6 +1482,477 @@ def run_pla_timeseries(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, batch_size=2
     }
 
 
+# ===========================================================
+# == 2C. DUAL-SENSOR MAGNETOMETER (MAG) TRANSFER ENGINE    ==
+# ===========================================================
+
+MAG_PRESETS = {
+    "Vigil MAG Baseline (7 m boom, FGM 10 pT/sqrt(Hz))": {
+        "boom_len_m": 7.0,
+        "ibs_frac": 0.70,
+        "asd_1hz_pt": 10.0,
+        "f_corner_hz": 0.10,
+        "flicker_alpha": 1.0,
+        "range_nt": 256.0,
+        "adc_res_pt": 8.0,
+        "enable_lpf": True,
+        "lpf_cutoff_frac": 0.85,
+        "gain_err_pct": 0.20,
+        "align_err_deg": 0.25,
+        "offset_err_nt": 0.30,
+        "drift_amp_nt": 0.15,
+        "sc_dc_1m_nt": 60.0,
+        "sc_ac_1m_nt": 40.0,
+        "quad_mismatch_pct": 5.0,
+        "gradiometer_mode": "Geometric dipole (Ness et al., 1971)",
+        "enable_leinweber": True,
+    },
+    "SHIELD SmallSat FGM (2 m boom, FGM 15 pT/sqrt(Hz))": {
+        "boom_len_m": 2.0,
+        "ibs_frac": 0.60,
+        "asd_1hz_pt": 15.0,
+        "f_corner_hz": 0.15,
+        "flicker_alpha": 1.0,
+        "range_nt": 256.0,
+        "adc_res_pt": 10.0,
+        "enable_lpf": True,
+        "lpf_cutoff_frac": 0.85,
+        "gain_err_pct": 0.40,
+        "align_err_deg": 0.50,
+        "offset_err_nt": 0.40,
+        "drift_amp_nt": 0.25,
+        "sc_dc_1m_nt": 45.0,
+        "sc_ac_1m_nt": 35.0,
+        "quad_mismatch_pct": 10.0,
+        "gradiometer_mode": "Adaptive variance-min (PiCoG-style)",
+        "enable_leinweber": True,
+    },
+    "SHIELD Low-SWaP Mini-MAG / AMR (1.5 m boom, 200 pT/sqrt(Hz))": {
+        "boom_len_m": 1.5,
+        "ibs_frac": 0.55,
+        "asd_1hz_pt": 200.0,
+        "f_corner_hz": 0.30,
+        "flicker_alpha": 1.2,
+        "range_nt": 200.0,
+        "adc_res_pt": 50.0,
+        "enable_lpf": True,
+        "lpf_cutoff_frac": 0.80,
+        "gain_err_pct": 1.00,
+        "align_err_deg": 1.00,
+        "offset_err_nt": 0.80,
+        "drift_amp_nt": 0.50,
+        "sc_dc_1m_nt": 40.0,
+        "sc_ac_1m_nt": 30.0,
+        "quad_mismatch_pct": 15.0,
+        "gradiometer_mode": "Adaptive variance-min (PiCoG-style)",
+        "enable_leinweber": True,
+    },
+}
+
+
+def _euler_rotation_matrix(rx_deg, ry_deg, rz_deg):
+    """Small/arbitrary 3D Euler rotation matrix R_z(rz) @ R_y(ry) @ R_x(rx)."""
+    ax, ay, az = np.radians([rx_deg, ry_deg, rz_deg])
+    cx, sx = np.cos(ax), np.sin(ax)
+    cy, sy = np.cos(ay), np.sin(ay)
+    cz, sz = np.cos(az), np.sin(az)
+    rx = np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]])
+    ry = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]])
+    rz = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]])
+    return rz @ ry @ rx
+
+
+def _sensor_matrix(gains, rot_deg, nonorth_deg):
+    """Builds 3x3 fluxgate sensitivity matrix M = diag(gains) @ U(nonorth) @ R(rot)."""
+    e12, e13, e23 = np.radians(nonorth_deg)
+    u_mat = np.array([
+        [1.0, np.sin(e12), np.sin(e13)],
+        [0.0, np.cos(e12), np.sin(e23)],
+        [0.0, 0.0, np.sqrt(max(1.0 - np.sin(e13) ** 2 - np.sin(e23) ** 2, 1e-6))],
+    ])
+    row_norms = np.linalg.norm(u_mat, axis=1, keepdims=True)
+    u_mat = u_mat / np.maximum(row_norms, 1e-12)
+    r_mat = _euler_rotation_matrix(rot_deg[0], rot_deg[1], rot_deg[2])
+    return np.diag(gains) @ u_mat @ r_mat
+
+
+def _fgm_noise_psd_model(freqs_hz, asd_1hz_pt, f_corner_hz, alpha):
+    """One-sided per-axis fluxgate noise PSD S_eta(f) [nT^2 Hz^-1] (white + 1/f^alpha)."""
+    freqs = np.asarray(freqs_hz, dtype=float)
+    asd_1hz_nt = float(asd_1hz_pt) * 1e-3
+    if asd_1hz_nt <= 0.0:
+        return np.zeros_like(freqs)
+    fc = max(float(f_corner_hz), 0.0)
+    alp = max(float(alpha), 0.0)
+    s0 = (asd_1hz_nt ** 2) / (1.0 + (fc / 1.0) ** alp) if fc > 0.0 else (asd_1hz_nt ** 2)
+    out = np.zeros_like(freqs)
+    pos = freqs > 0.0
+    if fc > 0.0:
+        out[pos] = s0 * (1.0 + (fc / freqs[pos]) ** alp)
+    else:
+        out[pos] = s0
+    return out
+
+
+def _generate_fgm_noise_3axis(n_points, dt, asd_1hz_pt, f_corner_hz, alpha, rng):
+    """Synthesizes 3 independent axes of stationary white + 1/f^alpha fluxgate noise [nT]."""
+    if float(asd_1hz_pt) <= 0.0:
+        return np.zeros((3, n_points), dtype=float)
+
+    min_buf = max(2 * n_points, 1024)
+    n_buf = 1 << (min_buf - 1).bit_length()
+    rfreqs = np.fft.rfftfreq(n_buf, d=dt)
+    s_f = _fgm_noise_psd_model(rfreqs, asd_1hz_pt, f_corner_hz, alpha)
+
+    amp = np.sqrt(n_buf * s_f / (2.0 * dt))
+    amp[0] = 0.0
+    amp[-1] = np.sqrt(n_buf * s_f[-1] / dt)
+
+    start = (n_buf - n_points) // 2
+    out = np.empty((3, n_points), dtype=float)
+    n_rf = len(rfreqs)
+    for k in range(3):
+        z = (rng.standard_normal(n_rf) + 1j * rng.standard_normal(n_rf)) / np.sqrt(2.0)
+        z[0] = 0.0
+        z[-1] = rng.standard_normal()
+        buf = np.fft.irfft(z * amp, n=n_buf)
+        out[k] = buf[start : start + n_points]
+    return out
+
+
+def _build_spacecraft_disturbance(time_sec, dt, sc_dc_1m_nt, sc_ac_1m_nt, rng):
+    """Builds a realistic 3-axis spacecraft magnetic disturbance at d_0 = 1 m [nT]."""
+    n_pts = len(time_sec)
+    t_tot = max(float(time_sec[-1]), dt)
+
+    # Static DC spacecraft dipole vector at 1 m
+    dc_dir = rng.standard_normal(3)
+    dc_dir = dc_dir / max(np.linalg.norm(dc_dir), 1e-12)
+    b_dc_1m = float(sc_dc_1m_nt) * dc_dir[:, None] * np.ones((1, n_pts))
+
+    # Time-varying AC disturbances at 1 m (heater steps + reaction-wheel tones + thruster pulses)
+    if float(sc_ac_1m_nt) <= 0.0:
+        return b_dc_1m, np.zeros((3, n_pts), dtype=float), np.zeros((3, n_pts), dtype=float)
+
+    b_ac_raw = np.zeros((3, n_pts), dtype=float)
+    f_nyq = 0.5 / dt
+    f_rw1 = 0.14 * f_nyq
+    f_rw2 = 0.43 * f_nyq
+
+    # 1) Heater / solar-array switching steps (piecewise square transitions)
+    n_switches = 5
+    sw_idx = np.sort(rng.integers(max(1, n_pts // 12), max(2, 11 * n_pts // 12), size=n_switches))
+    for k in range(3):
+        step_sig = np.zeros(n_pts, dtype=float)
+        state = 0.0
+        prev = 0
+        for idx in sw_idx:
+            step_sig[prev:idx] = state
+            state = float(rng.choice([-1.0, 0.0, 1.0]))
+            prev = idx
+        step_sig[prev:] = state
+        # 2) Reaction-wheel / data-bus narrowband tones
+        ph1 = rng.uniform(0.0, 2.0 * np.pi)
+        ph2 = rng.uniform(0.0, 2.0 * np.pi)
+        tones = 0.55 * np.sin(2.0 * np.pi * f_rw1 * time_sec + ph1) + 0.35 * np.sin(2.0 * np.pi * f_rw2 * time_sec + ph2)
+        # 3) Occasional thruster / actuator transient spikes
+        spikes = np.zeros(n_pts, dtype=float)
+        n_sp = 6
+        sp_centers = rng.integers(max(1, n_pts // 15), max(2, 14 * n_pts // 15), size=n_sp)
+        for sc_c in sp_centers:
+            amp_sp = rng.choice([-1.0, 1.0]) * rng.uniform(0.6, 1.2)
+            w_sp = max(2.0, 0.002 * n_pts)
+            spikes += amp_sp * np.exp(-0.5 * ((np.arange(n_pts) - sc_c) / w_sp) ** 2)
+        b_ac_raw[k] = 0.70 * step_sig + 0.45 * tones + 0.35 * spikes
+
+    # Normalize AC RMS magnitude at 1 m to sc_ac_1m_nt
+    ac_rms = float(np.sqrt(np.mean(np.sum(b_ac_raw ** 2, axis=0))))
+    b_ac_1m = b_ac_raw * (float(sc_ac_1m_nt) / max(ac_rms, 1e-12))
+
+    # Independent near-field / non-dipolar quadrupole component (same RMS at 1 m)
+    q_dir = rng.standard_normal(3)
+    q_dir = q_dir / max(np.linalg.norm(q_dir), 1e-12)
+    b_quad_1m = (
+        0.5 * float(sc_dc_1m_nt) * q_dir[:, None] * np.ones((1, n_pts))
+        + 0.5 * float(sc_ac_1m_nt) * np.vstack([
+            np.sin(2.0 * np.pi * (0.27 * f_nyq) * time_sec + rng.uniform(0, 2 * np.pi)),
+            np.cos(2.0 * np.pi * (0.27 * f_nyq) * time_sec + rng.uniform(0, 2 * np.pi)),
+            np.sin(2.0 * np.pi * (2.0 / t_tot) * time_sec + rng.uniform(0, 2 * np.pi)),
+        ])
+    )
+    return b_dc_1m, b_ac_1m, b_quad_1m
+
+
+def _build_thermal_drift(time_sec, drift_amp_nt, rng):
+    """Generates slow thermal zero-offset drift (orbital sinusoid + smooth random walk) [nT]."""
+    n_pts = len(time_sec)
+    if float(drift_amp_nt) <= 0.0:
+        return np.zeros((3, n_pts), dtype=float)
+    t_tot = max(float(time_sec[-1]), 1.0)
+    out = np.empty((3, n_pts), dtype=float)
+    for k in range(3):
+        rw = np.cumsum(rng.standard_normal(n_pts))
+        rw = rw - np.mean(rw)
+        rw_std = float(np.std(rw))
+        if rw_std > 0.0:
+            rw = rw / rw_std
+        phase = rng.uniform(0.0, 2.0 * np.pi)
+        cyc = np.sin(2.0 * np.pi * (1.25 / t_tot) * time_sec + phase)
+        comb = 0.65 * cyc + 0.35 * rw
+        comb = comb - np.mean(comb)
+        peak = float(np.max(np.abs(comb)))
+        out[k] = comb * (float(drift_amp_nt) / max(peak, 1e-12))
+    return out
+
+
+def _estimate_offset_leinweber(b_3xn, dt):
+    """
+    In-flight zero-offset estimation via Davis-Smith (1968) / Leinweber et al. (2008).
+    Solves 2 * Cov(B, B) * O = Cov(B, |B|^2) across sliding windows and takes the robust median
+    over low-compressibility (Alfvenic), well-conditioned windows.
+    """
+    n_pts = b_3xn.shape[1]
+    win_pts = max(32, min(180, n_pts // 16))
+    step_pts = max(16, win_pts // 2)
+
+    alfvenic_ests = []
+    fallback_ests = []
+
+    for s0 in range(0, n_pts - win_pts + 1, step_pts):
+        bw = b_3xn[:, s0 : s0 + win_pts]
+        if not np.all(np.isfinite(bw)):
+            continue
+        db = bw - np.mean(bw, axis=1, keepdims=True)
+        c_bb = (db @ db.T) / win_pts
+        eigs = np.linalg.eigvalsh(c_bb)
+        tr_c = float(np.sum(eigs))
+        if tr_c < 0.05 or eigs[0] <= 0.0 or (eigs[0] / max(eigs[2], 1e-12)) < 0.02:
+            continue
+
+        b_sq = np.sum(bw ** 2, axis=0)
+        db_sq = b_sq - np.mean(b_sq)
+        c_b_bsq = (db @ db_sq) / win_pts
+        try:
+            o_est = 0.5 * np.linalg.solve(c_bb, c_b_bsq)
+        except np.linalg.LinAlgError:
+            continue
+        if not np.all(np.isfinite(o_est)):
+            continue
+
+        b_mag_w = np.sqrt(b_sq)
+        comp_w = float(np.var(b_mag_w) / max(tr_c, 1e-12))
+        fallback_ests.append((comp_w, o_est))
+        if comp_w < 0.35:
+            alfvenic_ests.append(o_est)
+
+    if len(alfvenic_ests) >= 3:
+        o_med = np.median(np.vstack(alfvenic_ests), axis=0)
+        return o_med, len(alfvenic_ests), "Alfvenic windows"
+    elif len(fallback_ests) >= 1:
+        fallback_ests.sort(key=lambda item: item[0])
+        keep = max(1, len(fallback_ests) // 2)
+        o_med = np.median(np.vstack([x[1] for x in fallback_ests[:keep]]), axis=0)
+        return o_med, keep, "Fallback (compressible wind)"
+    else:
+        return np.zeros(3, dtype=float), 0, "Insufficient rotational variance"
+
+
+def run_mag_transfer(bx, by, bz, dt, mag_cfg, stationary_mask=None):
+    """
+    Full Dual-Sensor Fluxgate Magnetometer (Vigil/SHIELD) forward & inverse transfer model:
+    - Forward (OBS & IBS): anti-aliasing LPF -> +1/d^3 spacecraft DC/AC interference ->
+      true sensitivity matrix G*A -> +static offset & thermal drift -> +white/1/f^alpha FGM noise ->
+      range clipping & ADC quantization.
+    - Inverse: imperfect ground calibration -> optional dual-sensor gradiometry (Ness / PiCoG) ->
+      optional Davis-Smith/Leinweber in-flight zero-offset calibration.
+    """
+    n_pts = len(bx)
+    time_sec = np.arange(n_pts, dtype=float) * dt
+    b_true = np.vstack([bx, by, bz]).astype(float)
+
+    rng = np.random.default_rng(int(mag_cfg.get("mag_seed", 2026)))
+
+    # 1. Optional digital anti-aliasing low-pass filter (Horbury et al., 2020)
+    if bool(mag_cfg["enable_lpf"]) and n_pts >= 32:
+        wn = float(np.clip(mag_cfg["lpf_cutoff_frac"], 0.05, 0.95))
+        sos = signal.butter(4, wn, btype="low", output="sos")
+        b_filt = np.vstack([signal.sosfiltfilt(sos, b_true[k]) for k in range(3)])
+    else:
+        b_filt = b_true.copy()
+
+    # 2. Boom geometry & spacecraft magnetic interference (1/d^3 dipole decay)
+    d_obs = max(float(mag_cfg["boom_len_m"]), 0.3)
+    ibs_frac = float(np.clip(mag_cfg["ibs_frac"], 0.20, 0.90))
+    d_ibs = d_obs * ibs_frac
+
+    b_dc_1m, b_ac_1m, b_quad_1m = _build_spacecraft_disturbance(
+        time_sec, dt, mag_cfg["sc_dc_1m_nt"], mag_cfg["sc_ac_1m_nt"], rng
+    )
+    scale_obs = (1.0 / d_obs) ** 3
+    scale_ibs = (1.0 / d_ibs) ** 3
+    quad_eps = float(mag_cfg["quad_mismatch_pct"]) / 100.0
+
+    b_sc_obs = scale_obs * (b_dc_1m + b_ac_1m)
+    b_sc_ibs = scale_ibs * (b_dc_1m + b_ac_1m + quad_eps * b_quad_1m)
+
+    # 3. True vs Ground-Calibrated 12-parameter fluxgate models (OBS & IBS)
+    gain_sig = float(mag_cfg["gain_err_pct"]) / 100.0
+    align_sig = float(mag_cfg["align_err_deg"])
+    off_sig = float(mag_cfg["offset_err_nt"])
+
+    def _make_sensor_cal_pair():
+        g_cal = 1.0 + rng.normal(0.0, 0.015, size=3)
+        rot_cal = rng.normal(0.0, 1.0, size=3)
+        nonorth_cal = rng.normal(0.0, 0.3, size=3)
+        o_cal = rng.normal(0.0, 8.0, size=3)
+
+        # True parameters differ from ground-calibrated parameters by residual uncertainties
+        g_true = g_cal * (1.0 + rng.normal(0.0, gain_sig, size=3))
+        rot_true = rot_cal + rng.normal(0.0, align_sig, size=3)
+        nonorth_true = nonorth_cal + rng.normal(0.0, 0.5 * align_sig, size=3)
+        o_true = o_cal + rng.normal(0.0, off_sig, size=3)
+
+        m_cal = _sensor_matrix(g_cal, rot_cal, nonorth_cal)
+        m_true = _sensor_matrix(g_true, rot_true, nonorth_true)
+        return m_true, m_cal, o_true, o_cal
+
+    m_true_obs, m_cal_obs, o_true_obs, o_cal_obs = _make_sensor_cal_pair()
+    m_true_ibs, m_cal_ibs, o_true_ibs, o_cal_ibs = _make_sensor_cal_pair()
+
+    # 4. Thermal offset drifts & intrinsic white + 1/f^alpha fluxgate noise
+    drift_obs = _build_thermal_drift(time_sec, mag_cfg["drift_amp_nt"], rng)
+    drift_ibs = _build_thermal_drift(time_sec, 1.2 * float(mag_cfg["drift_amp_nt"]), rng)
+
+    eta_obs = _generate_fgm_noise_3axis(
+        n_pts, dt, mag_cfg["asd_1hz_pt"], mag_cfg["f_corner_hz"], mag_cfg["flicker_alpha"], rng
+    )
+    eta_ibs = _generate_fgm_noise_3axis(
+        n_pts, dt, mag_cfg["asd_1hz_pt"], mag_cfg["f_corner_hz"], mag_cfg["flicker_alpha"], rng
+    )
+
+    # 5. Forward sensor outputs + ADC saturation & quantization
+    b_analog_obs = m_true_obs @ (b_filt + b_sc_obs) + o_true_obs[:, None] + drift_obs + eta_obs
+    b_analog_ibs = m_true_ibs @ (b_filt + b_sc_ibs) + o_true_ibs[:, None] + drift_ibs + eta_ibs
+
+    b_range = max(float(mag_cfg["range_nt"]), 10.0)
+    adc_step_nt = float(mag_cfg["adc_res_pt"]) * 1e-3
+
+    n_clipped_obs = int(np.sum(np.abs(b_analog_obs) > b_range))
+    b_raw_obs = np.clip(b_analog_obs, -b_range, b_range)
+    b_raw_ibs = np.clip(b_analog_ibs, -b_range, b_range)
+
+    if adc_step_nt > 0.0:
+        b_raw_obs = np.round(b_raw_obs / adc_step_nt) * adc_step_nt
+        b_raw_ibs = np.round(b_raw_ibs / adc_step_nt) * adc_step_nt
+
+    # 6. Ground calibration inversion (imperfect M_cal^-1 and static O_cal)
+    inv_m_cal_obs = np.linalg.inv(m_cal_obs)
+    inv_m_cal_ibs = np.linalg.inv(m_cal_ibs)
+
+    b_obs_cal = inv_m_cal_obs @ (b_raw_obs - o_cal_obs[:, None])
+    b_ibs_cal = inv_m_cal_ibs @ (b_raw_ibs - o_cal_ibs[:, None])
+
+    # 7. Dual-sensor gradiometric spacecraft-field cleaning
+    gamma_dip = (d_obs / d_ibs) ** 3  # > 1
+    alpha_geom = 1.0 / (gamma_dip - 1.0)
+    grad_mode = mag_cfg["gradiometer_mode"]
+    delta_b = b_ibs_cal - b_obs_cal
+
+    if "Geometric" in grad_mode:
+        alpha_used = np.full(3, alpha_geom, dtype=float)
+        b_clean = b_obs_cal - alpha_geom * delta_b
+    elif "Adaptive" in grad_mode:
+        # PiCoG-style variance minimization on demeaned signals (robust to non-dipolar near-field)
+        alpha_used = np.zeros(3, dtype=float)
+        b_clean = b_obs_cal.copy()
+        for k in range(3):
+            obs_ac = b_obs_cal[k] - np.mean(b_obs_cal[k])
+            db_ac = delta_b[k] - np.mean(delta_b[k])
+            var_db = float(np.var(db_ac))
+            if var_db > 1e-10:
+                cov_val = float(np.mean(obs_ac * db_ac))
+                a_k = float(np.clip(cov_val / var_db, 0.0, 3.0 * alpha_geom))
+            else:
+                a_k = 0.0
+            alpha_used[k] = a_k
+            # Apply adaptive coupling to AC disturbance, plus geometric dipole DC estimate
+            b_clean[k] = b_obs_cal[k] - a_k * db_ac - alpha_geom * float(np.mean(delta_b[k]))
+    else:
+        alpha_used = np.zeros(3, dtype=float)
+        b_clean = b_obs_cal.copy()
+
+    # 8. Optional in-flight zero-offset estimation (Davis-Smith / Leinweber)
+    true_res_offset_pre = np.mean(b_clean - b_true, axis=1)
+    if bool(mag_cfg["enable_leinweber"]):
+        o_est_lw, n_lw_win, lw_status = _estimate_offset_leinweber(b_clean, dt)
+        b_meas = b_clean - o_est_lw[:, None]
+    else:
+        o_est_lw = np.zeros(3, dtype=float)
+        n_lw_win = 0
+        lw_status = "Disabled"
+        b_meas = b_clean.copy()
+
+    # Noise amplification factor of the gradiometer
+    a_eff = float(np.mean(alpha_used))
+    grad_noise_var_factor = (1.0 + a_eff) ** 2 + a_eff ** 2
+
+    b_meas_mag = np.linalg.norm(b_meas, axis=0)
+    b_obs_cal_mag = np.linalg.norm(b_obs_cal, axis=0)
+    b_ibs_cal_mag = np.linalg.norm(b_ibs_cal, axis=0)
+
+    # 9. Spectral & turbulence diagnostics on measured vs synthetic field
+    f_psd_meas, psd_bx_m = compute_psd_segment(b_meas[0], dt, mask=stationary_mask)
+    _, psd_by_m = compute_psd_segment(b_meas[1], dt, mask=stationary_mask)
+    _, psd_bz_m = compute_psd_segment(b_meas[2], dt, mask=stationary_mask)
+    psd_tr_meas = psd_bx_m + psd_by_m + psd_bz_m
+
+    _, psd_bx_obs = compute_psd_segment(b_obs_cal[0], dt, mask=stationary_mask)
+    _, psd_by_obs = compute_psd_segment(b_obs_cal[1], dt, mask=stationary_mask)
+    _, psd_bz_obs = compute_psd_segment(b_obs_cal[2], dt, mask=stationary_mask)
+    psd_tr_obs_cal = psd_bx_obs + psd_by_obs + psd_bz_obs
+
+    psd_noise_1sensor_tr = 3.0 * _fgm_noise_psd_model(
+        f_psd_meas, mag_cfg["asd_1hz_pt"], mag_cfg["f_corner_hz"], mag_cfg["flicker_alpha"]
+    )
+    psd_noise_grad_tr = psd_noise_1sensor_tr * grad_noise_var_factor
+
+    f_comp_m, cb_spec_m, cb_int_m = compute_welch_compressibility(
+        b_meas_mag, b_meas[0], b_meas[1], b_meas[2], dt, mask=stationary_mask
+    )
+
+    return {
+        "b_meas": b_meas,
+        "b_meas_mag": b_meas_mag,
+        "b_obs_cal": b_obs_cal,
+        "b_obs_cal_mag": b_obs_cal_mag,
+        "b_ibs_cal": b_ibs_cal,
+        "b_ibs_cal_mag": b_ibs_cal_mag,
+        "b_raw_obs": b_raw_obs,
+        "b_raw_ibs": b_raw_ibs,
+        "b_sc_obs": b_sc_obs,
+        "b_sc_ibs": b_sc_ibs,
+        "d_obs_m": d_obs,
+        "d_ibs_m": d_ibs,
+        "gamma_dip": gamma_dip,
+        "alpha_geom": alpha_geom,
+        "alpha_used": alpha_used,
+        "grad_noise_var_factor": grad_noise_var_factor,
+        "n_clipped_obs": n_clipped_obs,
+        "true_res_offset_pre": true_res_offset_pre,
+        "o_est_lw": o_est_lw,
+        "n_lw_win": n_lw_win,
+        "lw_status": lw_status,
+        "psd_freqs": f_psd_meas,
+        "psd_tr_meas": psd_tr_meas,
+        "psd_tr_obs_cal": psd_tr_obs_cal,
+        "psd_noise_1sensor_tr": psd_noise_1sensor_tr,
+        "psd_noise_grad_tr": psd_noise_grad_tr,
+        "comp_freqs": f_comp_m,
+        "cb_spec_meas": cb_spec_m,
+        "cb_int_meas": cb_int_m,
+    }
+
+
 # =========================
 # == 3. PLOTTING HELPERS ==
 # =========================
@@ -1645,7 +2116,6 @@ def plot_pla_timeseries_comparison(
     if is_log:
         ax_top.set_yscale("log")
 
-    # Bottom panel: ratio (for strictly positive quantities) or residual (for signed velocity components)
     if show_zero:
         diff = y_meas - y_true
         ax_bot.plot(time_h, diff, color="tab:blue", linewidth=0.85)
@@ -1678,892 +2148,103 @@ def plot_pla_timeseries_comparison(
     return fig
 
 
-# ======================
-# == 4. WEB FRONT-END ==
-# ======================
+def plot_mag_instrument_diagnostics(
+    time_h, b_true_comp, comp_label, mag_res, f_psd_true, psd_tr_true, f_break, flg
+):
+    """
+    Two-panel instrument diagnostic (MAG analog of PLA Figure 2):
+    Left: Trace PSD of synthetic signal, OBS (pre-gradiometer), final MAG measured, and FGM noise floor.
+    Right: Dual-sensor boom cleaning (IBS vs OBS vs Cleaned/Measured vs Synthetic).
+    """
+    fig, (ax_psd, ax_boom) = plt.subplots(1, 2, figsize=(12.2, 4.6))
 
-def main():
-    import streamlit as st
+    # Left: PSD & Noise Floor
+    ax_psd.loglog(f_psd_true, psd_tr_true, color="black", linewidth=1.2, alpha=0.85, label=r"Synthetic $\mathbf{B}_{\mathrm{true}}$")
+    ax_psd.loglog(mag_res["psd_freqs"], mag_res["psd_tr_obs_cal"], color="tab:orange", linewidth=0.9, alpha=0.70, label=r"OBS calibrated (pre-clean)")
+    ax_psd.loglog(mag_res["psd_freqs"], mag_res["psd_tr_meas"], color="tab:red", linewidth=1.0, alpha=0.85, label=r"MAG measured $\mathbf{B}_{\mathrm{meas}}$")
 
-    st.set_page_config(page_title="SHIELD E2E Mission Performance Model", layout="wide")
+    if np.any(mag_res["psd_noise_1sensor_tr"] > 0.0):
+        ax_psd.loglog(
+            mag_res["psd_freqs"], mag_res["psd_noise_1sensor_tr"],
+            color="tab:blue", linestyle="--", linewidth=1.6, label=r"FGM noise floor (1 sensor)"
+        )
+        if mag_res["grad_noise_var_factor"] > 1.05:
+            ax_psd.loglog(
+                mag_res["psd_freqs"], mag_res["psd_noise_grad_tr"],
+                color="tab:purple", linestyle=":", linewidth=1.6,
+                label=rf"Gradiometer floor ($\times {mag_res['grad_noise_var_factor']:.1f}$)"
+            )
+    if flg["wind_type"].lower() == "fast" or flg["include_shock"].lower() == "y":
+        ax_psd.axvline(f_break, color="gray", linestyle=":", alpha=0.7, label=r"$f_{\mathrm{break}}$")
 
-    @st.cache_data
-    def load_orbit_data():
-        try:
-            data = np.loadtxt("shield_9_constellation_orbits.txt", skiprows=1)
-            if data.ndim == 1:
-                data = data[None, :]
-            return data, True
-        except FileNotFoundError:
-            row = [1.0]
-            for r, lon in zip(DEFAULT_R_AU, DEFAULT_LON_DEG):
-                row.extend([r, lon])
-            return np.array([row]), False
+    ax_psd.set_title(r"Trace PSD vs Fluxgate Noise Floor ($1/f^\alpha$ + white)")
+    ax_psd.set_xlabel(r"$\mathrm{Frequency}\,\,[\mathrm{Hz}]$")
+    ax_psd.set_ylabel(r"$\mathrm{PSD}\,\,[\mathrm{nT}^2\,\mathrm{Hz}^{-1}]$")
+    ax_psd.legend(loc="lower left", fontsize="x-small", framealpha=0.85)
+    ax_psd.grid(True, which="both", alpha=0.25)
 
-    orbit_data, has_orbit_file = load_orbit_data()
-    num_probes = (orbit_data.shape[1] - 1) // 2
-
-    app_page = st.sidebar.radio("Navigation", ["Simulator", "Help & Documentation"])
-    st.sidebar.markdown("---")
-
-    if app_page == "Help & Documentation":
-        st.title("Help & Documentation")
-        st.markdown(r"""
-        ### Multi-Scale Heliospheric & Plasma Analyzer (PLA) Simulator
-        This application generates synthetic multi-point solar wind time series by coupling
-        analytical large-scale heliospheric structures (Parker spiral, localized CIR compression,
-        pressure-balanced HCS/HPS, and expanding 3D Lundquist CMEs with curved fronts) with a
-        stationary multifractal turbulent cascade confined to the inertial range ($\tau \le T_{\mathrm{break}}$).
-
-        **Heliospheric model summary:**
-        - **Intermittency:** continuous stationary log-normal multiplicative cascade
-          (parameter $\lambda^2$, default $\lambda^2 = 0.02 \Rightarrow \zeta_4 = 1.253$) or
-          inertial-range-confined random-shifted binomial cascade ($p_{\mathrm{sim}}$, default $0.60$).
-        - **Alfvénic coupling:** transverse velocity and magnetic fluctuations coupled in Alfvén units
-          through the Alfvén ratio $r_A$, correlation $\rho_{vb}$, and polarity function $\Pi(t)$
-          reversing across the HCS.
-        - **Radial scaling:** WKB evolution for transverse modes ($\delta b_\perp \propto r^{-3/2}$,
-          $\delta v_\perp \propto r^{-1/2}$) and multiplicative log-normal positive fields for $n$ and $T$.
-        - **Multi-point advection:** radial advective correlation matrix
-          $C_{ij} = \exp(-\Delta s_{\perp,ij}/\lambda_\perp - |\Delta t_{\mathrm{adv},ij}|/\tau_c)$
-          applied via Cholesky mixing of the underlying Gaussian drivers.
-
-        **Plasma Analyzer (PLA) transfer function (Nicolaou et al., 2020):**
-        - **Forward model:** synthetic $(n, \mathbf{V}, T)$ define an isotropic proton Maxwellian VDF $f(\vec{u})$,
-          converted into expected counts per $(E, \Theta, \Phi)$ pixel via
-          $$C(E,\Theta,\Phi) = f(E,\Theta,\Phi)\, G_E\, E^2\, \Delta\tau\, \frac{2}{m_p^2} \equiv G_U\, f(U,\Theta,\Phi)\, U^4\, \Delta\tau,$$
-          where $G_E = 2\,G_U$ ($\Delta E/E = 2\,\Delta U/U$).
-        - **Counting statistics & saturation:** irreversible Poisson noise and optional non-paralyzable detector
-          dead time $t_d$ (selectable order: Poisson $\to$ dead time, or dead time $\to$ Poisson as in Nicolaou et al., 2020).
-        - **Inverse moments:** dead-time correction $C_{\mathrm{out}}$, inverse conversion to $f_{\mathrm{out}}(E,\Theta,\Phi)$,
-          and numerical 3D integration over $(U, \Theta, \Phi)$ to recover the "measured" moments
-          $(n_{\mathrm{meas}}, \mathbf{V}_{\mathrm{meas}}, T_{\mathrm{meas}})$ and test ground-segment CME DBM forecasting.
-        """)
-        st.stop()
-
-    st.sidebar.title("Constellation dynamics")
-    if has_orbit_file and len(orbit_data) > 1:
-        sim_day = st.sidebar.slider("Mission day (orbit position)", 1, int(len(orbit_data)), 1)
+    # Right: Dual-Sensor Boom Cleaning (IBS vs OBS vs Measured vs Synthetic)
+    comp_map = {"Bx": 0, "By": 1, "Bz": 2}
+    if comp_label in comp_map:
+        c_i = comp_map[comp_label]
+        y_ibs = mag_res["b_ibs_cal"][c_i]
+        y_obs = mag_res["b_obs_cal"][c_i]
+        y_meas = mag_res["b_meas"][c_i]
+        ylbl = rf"${comp_label}\,\,[\mathrm{{nT}}]$"
     else:
-        sim_day = 1
-        st.sidebar.caption("Default 9-node ecliptic configuration")
+        y_ibs = mag_res["b_ibs_cal_mag"]
+        y_obs = mag_res["b_obs_cal_mag"]
+        y_meas = mag_res["b_meas_mag"]
+        ylbl = r"$|B|\,\,[\mathrm{nT}]$"
 
-    r_probes = [float(orbit_data[sim_day - 1, 1 + 2 * i]) for i in range(num_probes)]
-    lon_probes = [float(orbit_data[sim_day - 1, 2 + 2 * i]) for i in range(num_probes)]
+    ax_boom.plot(time_h, y_ibs, color="tab:green", linewidth=0.75, alpha=0.55, label=rf"IBS ($d={mag_res['d_ibs_m']:.2f}\ \mathrm{{m}}$)")
+    ax_boom.plot(time_h, y_obs, color="tab:orange", linewidth=0.85, alpha=0.75, label=rf"OBS ($d={mag_res['d_obs_m']:.2f}\ \mathrm{{m}}$)")
+    ax_boom.plot(time_h, b_true_comp, color="black", linewidth=1.1, alpha=0.85, label="Synthetic (input)")
+    ax_boom.plot(time_h, y_meas, color="tab:red", linewidth=0.95, alpha=0.85, label="MAG measured (cleaned)")
+    ax_boom.set_title(
+        rf"Dual-Sensor Boom Cleaning ({comp_label}) | Dipole ratio $\gamma = {mag_res['gamma_dip']:.2f}$"
+    )
+    ax_boom.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax_boom.set_ylabel(ylbl)
+    ax_boom.set_xlim(0.0, max(time_h))
+    ax_boom.legend(loc="upper right", fontsize="x-small", framealpha=0.85)
+    ax_boom.grid(True, alpha=0.25)
 
-    st.sidebar.markdown("---")
-    st.sidebar.title("MHD Parameters")
+    plt.tight_layout()
+    return fig
 
-    include_shock = st.sidebar.radio(r"Include CIR (slow $\to$ fast)?", ["y", "n"], index=1, horizontal=True)
-    wind_type = "Fast"
-    if include_shock == "n":
-        wind_type = st.sidebar.radio("Background solar wind type", ["Fast", "Slow"], horizontal=True)
 
-    flux_rope = st.sidebar.radio("Include CME flux rope?", ["y", "n"], index=1, horizontal=True)
-    include_hcs = st.sidebar.radio("Include HCS/HPS crossing?", ["y", "n"], index=1, horizontal=True)
-    stationary_diag_only = st.sidebar.checkbox(
-        "Compute turbulence metrics on stationary background only",
-        value=True,
-        help="Masks out CIR, HCS, and CME intervals before computing PSD, flatness, and scaling exponents.",
+def plot_mag_timeseries_comparison(
+    time_h, y_true, y_meas, y_obs_cal, title, ylabel, show_zero=False,
+    show_obs_overlay=False, cme_bounds=None, hcs_time=None, sheath_bounds=None
+):
+    """Two-panel comparison: synthetic input vs MAG measured field, and residual with Vigil accuracy bands."""
+    fig, (ax_top, ax_bot) = plt.subplots(
+        2, 1, figsize=(10.5, 4.7), sharex=True, gridspec_kw={"height_ratios": [2.2, 1.0]}
     )
 
-    st.sidebar.markdown("---")
-
-    with st.sidebar.expander("Simulation and turbulence cascade", expanded=False):
-        n_points = st.selectbox(r"Time series length $N$", [2048, 4096, 8192, 16384, 32768], index=2)
-        dt = st.number_input(r"Sampling time $\Delta t$ [$\mathrm{s}$]", value=60.0, min_value=1.0)
-        t_break = st.number_input(r"Spectral break / integral scale $T_{\mathrm{break}}$ [$\mathrm{s}$]", value=3600.0, min_value=120.0)
-
-        cascade_label = st.selectbox(
-            "Intermittency cascade model",
-            ["Continuous log-normal (Bacry-Muzy)", "Confined binomial cascade (random-shifted)"],
-            index=0,
-        )
-        cascade_model = "lognormal" if "log-normal" in cascade_label else "p_model_confined"
-        lambda2 = st.slider(
-            r"Log-normal intermittency parameter $\lambda^2$",
-            0.0, 0.12, 0.02, step=0.005,
-            help=r"$\lambda^2 = 0$ gives a Gaussian field; $\lambda^2 = 0.02$ yields $\zeta_4 = 1.253$.",
-        )
-        p_param = st.slider(
-            r"Binomial cascade parameter $p_{\mathrm{sim}}$",
-            0.50, 0.80, 0.60, step=0.01,
-            help=r"$p_{\mathrm{sim}} = 0.5$ gives a Gaussian field; $p_{\mathrm{sim}} = 0.60$ yields $\zeta_4 = 1.277$.",
-        )
-
-        enable_advective_corr = st.checkbox(r"Enable inter-node advective correlation ($C_{ij}$)", value=True)
-        lambda_perp_au = st.number_input(r"Transverse correlation length $\lambda_\perp$ [$\mathrm{au}$]", value=0.015, format="%.4f", min_value=0.001)
-        tau_c_hours = st.number_input(r"Decorrelation time $\tau_c$ [$\mathrm{h}$]", value=12.0, min_value=0.5)
-
-        use_fixed_seed = st.radio("Use fixed master seed?", ["y", "n"], index=0, horizontal=True)
-        fixed_seed_value = int(st.number_input("Master seed value", value=42, step=1)) if use_fixed_seed == "y" else 0
-
-    with st.sidebar.expander(r"Background solar wind at $1\ \mathrm{au}$", expanded=False):
-        v_fast_target = st.slider(r"Fast wind bulk speed $V_F$ [$\mathrm{km\,s}^{-1}$]", 500.0, 1000.0, 800.0, step=10.0)
-        v_slow_target = st.slider(r"Slow wind bulk speed $V_S$ [$\mathrm{km\,s}^{-1}$]", 300.0, 500.0, 400.0, step=10.0)
-        n_fast_target = st.number_input(r"Fast wind proton density $n_F$ [$\mathrm{cm}^{-3}$]", value=3.0, min_value=0.2)
-        n_slow_target = st.number_input(r"Slow wind proton density $n_S$ [$\mathrm{cm}^{-3}$]", value=10.0, min_value=0.5)
-        t_fast_target = st.number_input(r"Fast wind proton temperature $T_F$ [$\mathrm{K}$]", value=250000.0, min_value=1e4)
-        t_slow_target = st.number_input(r"Slow wind proton temperature $T_S$ [$\mathrm{K}$]", value=50000.0, min_value=5e3)
-        b0_mag = st.number_input(r"Mean magnetic field $|B_0|$ [$\mathrm{nT}$]", value=7.5, min_value=0.5)
-        var_b_tot = st.number_input(r"Magnetic fluctuation variance $\sigma_B^2$ [$\mathrm{nT}^2$]", value=9.0, min_value=0.0)
-        var_v_par = st.number_input(r"Parallel velocity variance $\sigma_{v,\parallel}^2$ [$\mathrm{km}^2\,\mathrm{s}^{-2}$]", value=120.0, min_value=0.0)
-        var_n_tot = st.number_input(r"Density fluctuation variance $\sigma_n^2$ [$\mathrm{cm}^{-6}$]", value=1.0, min_value=0.0)
-        var_t_tot = st.number_input(r"Temperature fluctuation variance $\sigma_T^2$ [$\mathrm{K}^2$]", value=4.0e8, format="%.1e", min_value=0.0)
-
-        st.markdown("**Turbulence anisotropy and Alfvénicity**")
-        alfven_ratio_fast = st.slider(r"Fast wind Alfvén ratio $r_A$", 0.1, 1.5, 0.85, step=0.05)
-        alfven_ratio_slow = st.slider(r"Slow wind Alfvén ratio $r_A$", 0.1, 1.5, 0.50, step=0.05)
-        corr_vb_fast = st.slider(r"Fast wind transverse correlation $\rho_{vb}$", 0.0, 1.0, 0.90, step=0.05)
-        corr_vb_slow = st.slider(r"Slow wind transverse correlation $\rho_{vb}$", 0.0, 1.0, 0.30, step=0.05)
-        mag_comp_fast = st.slider(r"Fast wind magnetic compressibility $C_B$", 0.0, 1.0, 0.10, step=0.05)
-        mag_comp_slow = st.slider(r"Slow wind magnetic compressibility $C_B$", 0.0, 1.0, 0.80, step=0.05)
-
-    with st.sidebar.expander(r"Corotating Interaction Region (CIR) at $1\ \mathrm{au}$", expanded=False):
-        shock_width_pts = st.number_input(r"Velocity shear width $w_s$ [points]", value=360.0, min_value=10.0)
-        cir_comp_width_pts = st.number_input(r"Compression width $w_{\mathrm{CIR}}$ [points]", value=360.0, min_value=10.0)
-        compression_ratio_shock = st.number_input(r"Peak compression ratio $r_c$", value=2.5, min_value=1.0)
-        si_tilt_deg = st.number_input(r"Stream interface tilt $\gamma_{\mathrm{tilt}}$ [$\mathrm{deg}$]", value=0.0)
-
-    with st.sidebar.expander(r"Coronal Mass Ejection (CME) at $1\ \mathrm{au}$", expanded=False):
-        fr_amp_max = st.number_input(r"Axial magnetic field $B_{\mathrm{MC},0}$ [$\mathrm{nT}$]", value=12.0, min_value=0.5)
-        fr_dur_max_h = st.number_input(r"Central crossing duration $\Delta t_{\mathrm{MC}}$ [$\mathrm{h}$]", value=15.0, min_value=2.0)
-        fr_expansion_speed = st.number_input(r"Radial expansion speed $V_{\mathrm{exp}}$ [$\mathrm{km\,s}^{-1}$]", value=40.0, min_value=0.0)
-        fr_density_dip = st.slider(r"MC density fraction $n_{\mathrm{MC}}/n_0$", 0.1, 1.0, 0.5)
-        fr_temp_dip = st.slider(r"MC temperature fraction $T_{\mathrm{MC}}/T_0$", 0.1, 1.0, 0.3)
-        helicity = st.radio(r"Magnetic chirality $\mathcal{H}$", [1, -1], horizontal=True)
-
-        st.markdown("**3D flux-rope orientation and curved front**")
-        theta_fr_deg = st.slider(r"Axis inclination $\theta$ [$\mathrm{deg}$]", -90.0, 90.0, 0.0, step=5.0)
-        phi_fr_deg = st.slider(r"Axis azimuth $\varphi$ [$\mathrm{deg}$]", 0.0, 360.0, 90.0, step=5.0)
-        front_curvature = st.slider(r"Front curvature factor $\kappa_c$", 0.0, 1.5, 0.5, step=0.1)
-        cme_v_jump_scale = st.number_input(r"Shock velocity jump scale $\Delta V_{\mathrm{sh}}$ [$\mathrm{km\,s}^{-1}$]", value=80.0, min_value=0.0)
-        gap_shock_cme_hours = st.number_input(r"Sheath duration $\Delta t_{\mathrm{sh}}$ [$\mathrm{h}$]", value=3.0, min_value=0.5)
-        shock_cme_width_pts = st.number_input(r"Shock transition width $w_{\mathrm{sh}}$ [points]", value=4.0, min_value=1.0)
-        cme_shock_efficiency = st.slider("Shock driving efficiency", 0.0, 1.5, 0.6, step=0.1)
-
-        st.markdown("**Sheath turbulence and MC quenching**")
-        sheath_var_amp = st.number_input(r"Sheath variance amplification $\Gamma_{\mathrm{sheath}}$", value=4.0, min_value=1.0)
-        sheath_lambda2 = st.slider(r"Sheath intermittency $\lambda^2_{\mathrm{sheath}}$", 0.0, 0.15, 0.05, step=0.005)
-        sheath_p_param = st.slider(r"Sheath binomial parameter $p_{\mathrm{sim,sh}}$", 0.50, 0.80, 0.68, step=0.01)
-        cme_sheath_t_scale = st.number_input("Sheath heating multiplier", value=1.3, min_value=1.0)
-        mc_var_quench = st.slider(r"MC variance quenching $\eta_{\mathrm{quench}}$", 0.01, 1.0, 0.09, step=0.02)
-
-        st.markdown("**CME impact geometry**")
-        phi_cme_deg = st.number_input(r"CME longitude $\phi_{\mathrm{CME}}$ [$\mathrm{deg}$]", value=5.0)
-        lambda_cme_deg = st.number_input(r"CME latitude $\lambda_{\mathrm{CME}}$ [$\mathrm{deg}$]", value=3.0)
-        half_width_cme_deg = st.number_input(r"MC angular half-width $\omega_{\mathrm{MC}}$ [$\mathrm{deg}$]", value=30.0, min_value=5.0)
-        shock_width_ratio = st.slider(r"Bow shock / MC width ratio $\omega_{\mathrm{sh}}/\omega_{\mathrm{MC}}$", 1.0, 2.5, 1.5, step=0.1)
-
-    with st.sidebar.expander("Heliospheric Current and Plasma Sheet (HCS/HPS)", expanded=False):
-        hcs_width_pts = st.number_input(r"HCS reversal width $w_{\mathrm{HCS}}$ [points]", value=30.0, min_value=2.0)
-        hps_width_pts = st.number_input(r"HPS envelope width $w_{\mathrm{HPS}}$ [points]", value=60.0, min_value=5.0)
-        hps_temp_dip = st.slider(
-            r"HPS temperature drop $\Delta_{\mathrm{HPS}}$",
-            0.1, 0.85, 0.5,
-            help=r"Density peak is determined by total pressure balance $P_{\mathrm{tot}} = \mathrm{const}$.",
-        )
-        hcs_si_offset_h = st.number_input(r"HCS offset ahead of SI $\Delta t_{\mathrm{offset}}$ [$\mathrm{h}$]", value=6.0, min_value=0.0)
-
-    cfg = default_config(r_probes=r_probes, lon_probes=lon_probes)
-    cfg["flags"].update({
-        "include_shock": include_shock,
-        "wind_type": wind_type,
-        "flux_rope": flux_rope,
-        "include_hcs": include_hcs,
-        "stationary_diag_only": stationary_diag_only,
-    })
-    cfg["simulation"].update({
-        "n_points": n_points,
-        "dt": dt,
-        "cascade_model": cascade_model,
-        "lambda2": lambda2,
-        "p_param": p_param,
-        "t_break": t_break,
-        "enable_advective_corr": enable_advective_corr,
-        "lambda_perp_au": lambda_perp_au,
-        "tau_c_hours": tau_c_hours,
-        "use_fixed_seed": use_fixed_seed,
-        "fixed_seed_value": fixed_seed_value,
-    })
-    cfg["background"].update({
-        "v_fast_target": v_fast_target,
-        "v_slow_target": v_slow_target,
-        "n_fast_target": n_fast_target,
-        "n_slow_target": n_slow_target,
-        "t_fast_target": t_fast_target,
-        "t_slow_target": t_slow_target,
-        "b0_mag": b0_mag,
-        "var_b_tot": var_b_tot,
-        "var_v_par": var_v_par,
-        "var_n_tot": var_n_tot,
-        "var_t_tot": var_t_tot,
-        "alfven_ratio_fast": alfven_ratio_fast,
-        "alfven_ratio_slow": alfven_ratio_slow,
-        "corr_vb_fast": corr_vb_fast,
-        "corr_vb_slow": corr_vb_slow,
-        "mag_comp_fast": mag_comp_fast,
-        "mag_comp_slow": mag_comp_slow,
-    })
-    cfg["cir_shock"].update({
-        "shock_width_pts": shock_width_pts,
-        "cir_comp_width_pts": cir_comp_width_pts,
-        "compression_ratio_shock": compression_ratio_shock,
-        "si_tilt_deg": si_tilt_deg,
-    })
-    cfg["cme"].update({
-        "fr_amp_max": fr_amp_max,
-        "fr_dur_max_h": fr_dur_max_h,
-        "fr_expansion_speed": fr_expansion_speed,
-        "fr_density_dip": fr_density_dip,
-        "fr_temp_dip": fr_temp_dip,
-        "helicity": helicity,
-        "theta_fr_deg": theta_fr_deg,
-        "phi_fr_deg": phi_fr_deg,
-        "front_curvature": front_curvature,
-        "cme_v_jump_scale": cme_v_jump_scale,
-        "gap_shock_cme_hours": gap_shock_cme_hours,
-        "shock_cme_width_pts": shock_cme_width_pts,
-        "cme_shock_efficiency": cme_shock_efficiency,
-        "sheath_var_amp": sheath_var_amp,
-        "sheath_lambda2": sheath_lambda2,
-        "sheath_p_param": sheath_p_param,
-        "cme_sheath_t_scale": cme_sheath_t_scale,
-        "mc_var_quench": mc_var_quench,
-        "phi_cme_deg": phi_cme_deg,
-        "lambda_cme_deg": lambda_cme_deg,
-        "half_width_cme_deg": half_width_cme_deg,
-        "shock_width_ratio": shock_width_ratio,
-    })
-    cfg["hcs"].update({
-        "hcs_width_pts": hcs_width_pts,
-        "hps_width_pts": hps_width_pts,
-        "hps_temp_dip": hps_temp_dip,
-        "hcs_si_offset_h": hcs_si_offset_h,
-    })
-
-    st.title("SHIELD E2E Mission Performance Model")
-    st.markdown(
-        r"Generates synthetic multi-point solar wind time series coupling analytical large-scale "
-        r"heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) with "
-        r"inertial-range multifractal turbulence ($\tau \le T_{\mathrm{break}}$), and simulates "
-        r"in-situ proton observations via a Top-Hat Electrostatic Plasma Analyzer (PLA) transfer function."
-    )
-    st.markdown("---")
-
-    if st.button("Run simulation", type="primary"):
-        with st.spinner("Computing multi-point heliospheric background, turbulence, and transients..."):
-            time_h, taus, used_seed, sim_data = run_simulation(cfg)
-            st.session_state["sim_completed"] = True
-            st.session_state["time_h"] = time_h
-            st.session_state["taus"] = taus
-            st.session_state["used_seed"] = used_seed
-            st.session_state["sim_data"] = sim_data
-            st.session_state["last_cfg"] = cfg
-            # Clear cached PLA time series when a new heliospheric run is executed
-            st.session_state.pop("pla_results", None)
-
-    if st.session_state.get("sim_completed", False):
-        st.success(rf"Simulation completed (master seed $= {st.session_state['used_seed']}$).")
-        time_h = st.session_state["time_h"]
-        taus = st.session_state["taus"]
-        used_seed = st.session_state["used_seed"]
-        sim_data = st.session_state["sim_data"]
-        run_cfg = st.session_state["last_cfg"]
-        t_break_min = run_cfg["simulation"]["t_break"] / 60.0
-        f_break = 1.0 / run_cfg["simulation"]["t_break"]
-
-        main_tab_helio, main_tab_pla = st.tabs([
-            "1. Heliospheric Simulator (Synthetic Input)",
-            "2. Plasma Analyzer (PLA Transfer Function & Measured Moments)",
-        ])
-
-        # =======================================================
-        # TAB 1: EXISTING HELIOSPHERIC SIMULATOR (UNCHANGED)
-        # =======================================================
-        with main_tab_helio:
-            col_orb, col_corr = st.columns([1.2, 1.0])
-            with col_orb:
-                st.markdown("### Constellation geometry (ecliptic plane)")
-                fig_orb, ax_orb = plt.subplots(figsize=(5.5, 5.5), subplot_kw={"projection": "polar"})
-                ax_orb.set_theta_zero_location("E")
-                ax_orb.set_theta_direction(1)
-                ax_orb.plot(0, 0, "o", markersize=14, color="gold", label="Sun")
-                th = np.linspace(0, 2 * np.pi, 200)
-                ax_orb.plot(th, np.ones_like(th), "k--", alpha=0.3)
-                ax_orb.plot(0, 1.0, "o", markersize=9, color="blue", label="Earth")
-
-                colors = cm.rainbow(np.linspace(0, 1, num_probes))
-                for i in range(num_probes):
-                    ax_orb.plot(
-                        np.radians(lon_probes[i]), r_probes[i], marker="D", markersize=6,
-                        color=colors[i], markeredgecolor="black", label=f"Node {i+1}"
-                    )
-
-                if run_cfg["flags"]["flux_rope"].lower() == "y":
-                    phi_c = np.radians(run_cfg["cme"]["phi_cme_deg"])
-                    hw_mc = np.radians(run_cfg["cme"]["half_width_cme_deg"])
-                    hw_sh = hw_mc * run_cfg["cme"]["shock_width_ratio"]
-                    r_f = max(r_probes) * 1.1
-                    ang_sh = np.linspace(phi_c - hw_sh, phi_c + hw_sh, 100)
-                    ang_mc = np.linspace(phi_c - hw_mc, phi_c + hw_mc, 100)
-                    ax_orb.fill_between(ang_sh, 0, r_f, color="blue", alpha=0.12, label="Shock/Sheath")
-                    ax_orb.fill_between(ang_mc, 0, r_f, color="red", alpha=0.22, label="CME (MC)")
-
-                ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.35)
-                ax_orb.set_yticks([0.5, 1.0, 1.5])
-                ax_orb.set_yticklabels([r"$0.5\ \mathrm{au}$", r"$1.0\ \mathrm{au}$", r"$1.5\ \mathrm{au}$"])
-                ax_orb.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=4, frameon=False, fontsize="x-small")
-                fig_orb.subplots_adjust(bottom=0.22)
-                st.pyplot(fig_orb)
-                plt.close(fig_orb)
-
-            with col_corr:
-                st.markdown(r"### Inter-node advective correlation matrix $C_{ij}$")
-                fig_c, ax_c = plt.subplots(figsize=(5.0, 4.6))
-                im = ax_c.imshow(sim_data["corr_matrix"], vmin=0.0, vmax=1.0, cmap="viridis")
-                ax_c.set_xticks(range(num_probes))
-                ax_c.set_yticks(range(num_probes))
-                ax_c.set_xticklabels([rf"$\mathrm{{N}}_{{{i+1}}}$" for i in range(num_probes)])
-                ax_c.set_yticklabels([rf"$\mathrm{{N}}_{{{i+1}}}$" for i in range(num_probes)])
-                ax_c.set_title(r"$C_{ij}=\exp(-\Delta s_\perp/\lambda_\perp - |\Delta t_{\mathrm{adv}}|/\tau_c)$")
-                plt.colorbar(im, ax=ax_c, fraction=0.046, pad=0.04)
-                st.pyplot(fig_c)
-                plt.close(fig_c)
-
-            st.markdown("---")
-            st.markdown("### Quick-look Physical Metrics")
-            tabs_list = [rf"Node {i+1} (${r_probes[i]:.2f}\ \mathrm{{au}}$, ${lon_probes[i]:.1f}^\circ$)" for i in range(num_probes)]
-            probe_tabs = st.tabs(tabs_list)
-            zeta4_th = float(sim_data["zeta_q_theory"][3])
-
-            for i, tab in enumerate(probe_tabs):
-                m = sim_data["metrics"][i]
-                with tab:
-                    c1, c2, c3, c4 = st.columns(4)
-                    with c1:
-                        st.metric(r"Mean proton beta $\langle\beta_p\rangle$", f"{m['mean_beta']:.3f}")
-                        st.metric(r"Mean field $\langle |B| \rangle$ [$\mathrm{nT}$]", f"{m['mean_b']:.2f}")
-                    with c2:
-                        st.metric(r"Cross-helicity $\sigma_c$", f"{m['sigma_c']:+.3f}")
-                        st.metric(r"Alfvén ratio $r_A$", f"{m['r_alfven_meas']:.3f}")
-                    with c3:
-                        st.metric(r"Mean speed $\langle |V| \rangle$ [$\mathrm{km\,s}^{-1}$]", f"{m['mean_v']:.1f}")
-                        st.metric(r"Mean density $\langle n \rangle$ [$\mathrm{cm}^{-3}$]", f"{m['mean_n']:.2f}")
-                    with c4:
-                        st.metric(r"Compressibility $C_B$", f"{m['mean_comp']:.3f}")
-                        st.metric(r"$\zeta_4$ (ESS / model)", f"{m['zeta_4_meas']:.2f} / {zeta4_th:.2f}")
-
-                    if m["dbm_tt_hours"] > 0.0 and np.isfinite(m["dbm_tt_hours"]):
-                        st.info(
-                            rf"DBM forecast to $1\ \mathrm{{au}}$: "
-                            rf"$v_0 = {m['dbm_v0']:.1f}\ \mathrm{{km\,s}}^{{-1}}$, "
-                            rf"$w = {m['dbm_w']:.1f}\ \mathrm{{km\,s}}^{{-1}}$, "
-                            rf"$\gamma = {_sci_tex(m['dbm_gamma'])}\ \mathrm{{km}}^{{-1}}$ "
-                            rf"$\rightarrow$ Transit time $= {m['dbm_tt_hours']:.1f}\ \mathrm{{h}}$"
-                        )
-
-            st.markdown("---")
-            st.markdown("### Simulation Output")
-            probe_names = [f"Node {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.1f}°)" for i in range(num_probes)] + ["All nodes"]
-            selected_probe = st.selectbox("Select node:", probe_names, key="helio_probe_sel")
-
-            tab_B, tab_V, tab_N, tab_T = st.tabs([
-                r"Magnetic field ($\mathbf{B}$)",
-                r"Velocity ($\mathbf{V}$)",
-                r"Density ($n$)",
-                r"Temperature ($T$)",
-            ])
-            colors = cm.rainbow(np.linspace(0, 1, num_probes))
-
-            with tab_B:
-                if selected_probe == "All nodes":
-                    fig0, axs0 = plt.subplots(2, 2, figsize=(10, 7.5))
-                    for i in range(num_probes):
-                        lbl = rf"$\mathrm{{N}}_{{{i+1}}}$"
-                        plot_timeseries(axs0[0, 0], time_h, sim_data["bx"][i], r"$B_x$", r"$B_x\,\,[\mathrm{nT}]$", True, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs0[0, 1], time_h, sim_data["by"][i], r"$B_y$", r"$B_y\,\,[\mathrm{nT}]$", True, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs0[1, 0], time_h, sim_data["bz"][i], r"$B_z$", r"$B_z\,\,[\mathrm{nT}]$", True, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs0[1, 1], time_h, sim_data["b"][i], r"$|B|$", r"$|B|\,\,[\mathrm{nT}]$", False, color=colors[i], label=lbl, alpha=0.8)
-                    plt.tight_layout()
-                    st.pyplot(fig0)
-                    plt.close(fig0)
-                else:
-                    p_idx = int(selected_probe.split(" ")[1]) - 1
-                    fig0, axs0 = plt.subplots(2, 2, figsize=(10, 7.5))
-                    cb, ht, sb = sim_data["cme_bounds"][p_idx], sim_data["hcs_time"][p_idx], sim_data["sheath_bounds"][p_idx]
-                    plot_timeseries(axs0[0, 0], time_h, sim_data["bx"][p_idx], r"$B_x$", r"$B_x\,\,[\mathrm{nT}]$", True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs0[0, 1], time_h, sim_data["by"][p_idx], r"$B_y$", r"$B_y\,\,[\mathrm{nT}]$", True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs0[1, 0], time_h, sim_data["bz"][p_idx], r"$B_z$", r"$B_z\,\,[\mathrm{nT}]$", True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs0[1, 1], time_h, sim_data["b"][p_idx], r"$|B|$", r"$|B|\,\,[\mathrm{nT}]$", False, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plt.tight_layout()
-                    st.pyplot(fig0)
-                    plt.close(fig0)
-
-                    fig1, axs1 = plt.subplots(2, 2, figsize=(10, 7.5))
-                    f_p = sim_data["psd_freqs"][p_idx]
-                    plot_psd(axs1[0, 0], f_p, sim_data["psd_dir_b"][p_idx], sim_data["y_ref_b_53"][p_idx], sim_data["y_ref_b_1"][p_idx], r"Trace PSD of $\mathbf{B}$", r"$\mathrm{PSD}\,\,[\mathrm{nT}^2\,\mathrm{Hz}^{-1}]$", run_cfg["flags"], f_break)
-                    plot_mag_compressibility(
-                        axs1[0, 1],
-                        sim_data["comp_freqs"][p_idx],
-                        sim_data["mag_comp"][p_idx],
-                        r"Magnetic compressibility $C_B(f)$",
-                        mean_comp=sim_data["metrics"][p_idx]["mean_comp"],
-                    )
-                    plot_flatness(axs1[1, 0], taus, sim_data["flatness_b"][p_idx], t_break_min, r"Flatness $\mathcal{F}(\tau)$ of $B_z$")
-                    plot_zeta_q(axs1[1, 1], sim_data["q_values"], sim_data["zeta_q_b"][p_idx], sim_data["zeta_q_theory"], r"ESS scaling exponents $\zeta_q$ of $B_z$")
-                    plt.tight_layout()
-                    st.pyplot(fig1)
-                    plt.close(fig1)
-
-            with tab_V:
-                if selected_probe == "All nodes":
-                    fig2, axs2 = plt.subplots(2, 2, figsize=(10, 7.5))
-                    for i in range(num_probes):
-                        lbl = rf"$\mathrm{{N}}_{{{i+1}}}$"
-                        plot_timeseries(axs2[0, 0], time_h, sim_data["vx"][i], r"$V_x$", r"$V_x\,\,[\mathrm{km\,s}^{-1}]$", False, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs2[0, 1], time_h, sim_data["vy"][i], r"$V_y$", r"$V_y\,\,[\mathrm{km\,s}^{-1}]$", True, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs2[1, 0], time_h, sim_data["vz"][i], r"$V_z$", r"$V_z\,\,[\mathrm{km\,s}^{-1}]$", True, color=colors[i], label=lbl, alpha=0.8)
-                        plot_timeseries(axs2[1, 1], time_h, sim_data["v"][i], r"$|V|$", r"$|V|\,\,[\mathrm{km\,s}^{-1}]$", False, color=colors[i], label=lbl, alpha=0.8)
-                    plt.tight_layout()
-                    st.pyplot(fig2)
-                    plt.close(fig2)
-                else:
-                    p_idx = int(selected_probe.split(" ")[1]) - 1
-                    fig2, axs2 = plt.subplots(2, 2, figsize=(10, 7.5))
-                    cb, ht, sb = sim_data["cme_bounds"][p_idx], sim_data["hcs_time"][p_idx], sim_data["sheath_bounds"][p_idx]
-                    plot_timeseries(axs2[0, 0], time_h, sim_data["vx"][p_idx], r"$V_x$", r"$V_x\,\,[\mathrm{km\,s}^{-1}]$", False, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs2[0, 1], time_h, sim_data["vy"][p_idx], r"$V_y$", r"$V_y\,\,[\mathrm{km\,s}^{-1}]$", True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs2[1, 0], time_h, sim_data["vz"][p_idx], r"$V_z$", r"$V_z\,\,[\mathrm{km\,s}^{-1}]$", True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plot_timeseries(axs2[1, 1], time_h, sim_data["v"][p_idx], r"$|V|$", r"$|V|\,\,[\mathrm{km\,s}^{-1}]$", False, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    plt.tight_layout()
-                    st.pyplot(fig2)
-                    plt.close(fig2)
-
-                    fig3, axs3 = plt.subplots(1, 3, figsize=(12, 3.8))
-                    f_p = sim_data["psd_freqs"][p_idx]
-                    plot_psd(axs3[0], f_p, sim_data["psd_dir_v"][p_idx], sim_data["y_ref_v_53"][p_idx], sim_data["y_ref_v_1"][p_idx], r"Trace PSD of $\mathbf{V}$", r"$\mathrm{PSD}\,\,[\mathrm{km}^2\,\mathrm{s}^{-2}\,\mathrm{Hz}^{-1}]$", run_cfg["flags"], f_break)
-                    plot_flatness(axs3[1], taus, sim_data["flatness_v"][p_idx], t_break_min, r"Flatness $\mathcal{F}(\tau)$ of $V_z$")
-                    plot_zeta_q(axs3[2], sim_data["q_values"], sim_data["zeta_q_v"][p_idx], sim_data["zeta_q_theory"], r"ESS scaling exponents $\zeta_q$ of $V_z$")
-                    plt.tight_layout()
-                    st.pyplot(fig3)
-                    plt.close(fig3)
-
-            with tab_N:
-                if selected_probe == "All nodes":
-                    fig4, ax4 = plt.subplots(figsize=(8, 4))
-                    for i in range(num_probes):
-                        plot_timeseries(ax4, time_h, sim_data["n_density"][i], r"Proton density $n$ (all nodes)", r"$n\,\,[\mathrm{cm}^{-3}]$", color=colors[i], label=rf"$\mathrm{{N}}_{{{i+1}}}$", alpha=0.8)
-                    plt.tight_layout()
-                    st.pyplot(fig4)
-                    plt.close(fig4)
-                else:
-                    p_idx = int(selected_probe.split(" ")[1]) - 1
-                    fig4, axs4 = plt.subplots(1, 3, figsize=(12, 3.8))
-                    cb, ht, sb = sim_data["cme_bounds"][p_idx], sim_data["hcs_time"][p_idx], sim_data["sheath_bounds"][p_idx]
-                    plot_timeseries(axs4[0], time_h, sim_data["n_density"][p_idx], r"Proton density $n$", r"$n\,\,[\mathrm{cm}^{-3}]$", cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    f_p = sim_data["psd_freqs"][p_idx]
-                    plot_psd(axs4[1], f_p, sim_data["psd_rho"][p_idx], sim_data["y_ref_rho_53"][p_idx], sim_data["y_ref_rho_1"][p_idx], r"PSD of $n$", r"$\mathrm{PSD}\,\,[\mathrm{cm}^{-6}\,\mathrm{Hz}^{-1}]$", run_cfg["flags"], f_break)
-                    plot_flatness(axs4[2], taus, sim_data["flatness_rho"][p_idx], t_break_min, r"Flatness $\mathcal{F}(\tau)$ of $n$")
-                    plt.tight_layout()
-                    st.pyplot(fig4)
-                    plt.close(fig4)
-
-            with tab_T:
-                if selected_probe == "All nodes":
-                    fig5, ax5 = plt.subplots(figsize=(8, 4))
-                    for i in range(num_probes):
-                        plot_timeseries(ax5, time_h, sim_data["t_temperature"][i], r"Proton temperature $T$ (all nodes)", r"$T\,\,[\mathrm{K}]$", is_log=True, color=colors[i], label=rf"$\mathrm{{N}}_{{{i+1}}}$", alpha=0.8)
-                    plt.tight_layout()
-                    st.pyplot(fig5)
-                    plt.close(fig5)
-                else:
-                    p_idx = int(selected_probe.split(" ")[1]) - 1
-                    fig5, axs5 = plt.subplots(1, 3, figsize=(12, 3.8))
-                    cb, ht, sb = sim_data["cme_bounds"][p_idx], sim_data["hcs_time"][p_idx], sim_data["sheath_bounds"][p_idx]
-                    plot_timeseries(axs5[0], time_h, sim_data["t_temperature"][p_idx], r"Proton temperature $T$", r"$T\,\,[\mathrm{K}]$", is_log=True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb)
-                    f_p = sim_data["psd_freqs"][p_idx]
-                    plot_psd(axs5[1], f_p, sim_data["psd_t"][p_idx], sim_data["y_ref_t_53"][p_idx], sim_data["y_ref_t_1"][p_idx], r"PSD of $T$", r"$\mathrm{PSD}\,\,[\mathrm{K}^2\,\mathrm{Hz}^{-1}]$", run_cfg["flags"], f_break)
-                    plot_flatness(axs5[2], taus, sim_data["flatness_t"][p_idx], t_break_min, r"Flatness $\mathcal{F}(\tau)$ of $T$")
-                    plt.tight_layout()
-                    st.pyplot(fig5)
-                    plt.close(fig5)
-
-            st.markdown("---")
-            st.markdown("### Export data")
-            if selected_probe == "All nodes":
-                st.info("Select a specific node above to export its time series.")
-            else:
-                p_idx = int(selected_probe.split(" ")[1]) - 1
-                sim_b = st.checkbox(r"Magnetic field ($\mathbf{B}$)", value=True, key="exp_b")
-                sim_v = st.checkbox(r"Velocity ($\mathbf{V}$)", value=True, key="exp_v")
-                sim_n = st.checkbox(r"Density ($n$)", value=True, key="exp_n")
-                sim_t = st.checkbox(r"Temperature ($T$)", value=True, key="exp_t")
-
-                cols = [time_h]
-                headers = ["Time [h]"]
-                if sim_b:
-                    cols.extend([sim_data["bx"][p_idx], sim_data["by"][p_idx], sim_data["bz"][p_idx], sim_data["b"][p_idx]])
-                    headers.extend(["Bx [nT]", "By [nT]", "Bz [nT]", "|B| [nT]"])
-                if sim_v:
-                    cols.extend([sim_data["vx"][p_idx], sim_data["vy"][p_idx], sim_data["vz"][p_idx], sim_data["v"][p_idx]])
-                    headers.extend(["Vx [km/s]", "Vy [km/s]", "Vz [km/s]", "|V| [km/s]"])
-                if sim_n:
-                    cols.append(sim_data["n_density"][p_idx])
-                    headers.append("n [cm^-3]")
-                if sim_t:
-                    cols.append(sim_data["t_temperature"][p_idx])
-                    headers.append("T [K]")
-
-                if len(cols) > 1:
-                    out_arr = np.column_stack(cols)
-                    legend = "\n".join(f" {k+1}: {name}" for k, name in enumerate(headers))
-                    header_txt = (
-                        f"Synthetic Heliospheric Model - Export\n"
-                        f"Node: {p_idx+1} | r = {r_probes[p_idx]:.2f} au | lon = {lon_probes[p_idx]:.2f} deg\n"
-                        f"Master seed: {used_seed}\n"
-                        f"{'-'*50}\nColumns:\n{legend}"
-                    )
-                    buf = io.StringIO()
-                    np.savetxt(buf, out_arr, fmt="%.6f", header=header_txt, comments="# ")
-                    st.download_button(
-                        label=f"Download txt ({out_arr.shape[1]} columns)",
-                        data=buf.getvalue(),
-                        file_name=f"Node_{p_idx+1}_{r_probes[p_idx]:.2f}au.txt",
-                        mime="text/plain",
-                    )
-
-        # =======================================================
-        # TAB 2: PLASMA ANALYZER (PLA) TRANSFER FUNCTION
-        # =======================================================
-        with main_tab_pla:
-            st.markdown("### Top-Hat Electrostatic Plasma Analyzer (PLA) Transfer Function")
-            st.markdown(
-                r"Models proton counts per $(E, \Theta, \Phi)$ pixel from an isotropic Maxwellian VDF "
-                r"(Nicolaou et al., 2020) via $C(E,\Theta,\Phi) = \mathrm{VDF}(E,\Theta,\Phi)\,G_E\,E^2\,\Delta\tau\,2/m_p^2$, "
-                r"applies irreversible Poisson counting statistics (and optional detector dead-time saturation), "
-                r"and inverts the counts back into 'measured' velocity moments $(n_{\mathrm{meas}}, \mathbf{V}_{\mathrm{meas}}, T_{\mathrm{meas}})$."
-            )
-
-            single_node_names = [f"Node {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.1f}°)" for i in range(num_probes)]
-            pla_probe_sel = st.selectbox("Select node for PLA simulation:", single_node_names, key="pla_probe_sel")
-            pla_idx = int(pla_probe_sel.split(" ")[1]) - 1
-
-            with st.expander("Instrument configuration (Nicolaou et al., 2020 defaults)", expanded=True):
-                c_p1, c_p2, c_p3 = st.columns(3)
-                with c_p1:
-                    pla_n_e = st.number_input(r"Energy steps $N_E$", value=64, min_value=16, max_value=128, step=8)
-                    pla_e_min = st.number_input(r"$E_{\min}$ [$\mathrm{eV}$]", value=50.0, min_value=1.0)
-                    pla_e_max = st.number_input(r"$E_{\max}$ [$\mathrm{eV}$]", value=36000.0, min_value=1000.0)
-                with c_p2:
-                    pla_n_theta = st.number_input(r"Elevation steps $N_\Theta$", value=16, min_value=4, max_value=64, step=2)
-                    pla_n_phi = st.number_input(r"Azimuth sectors $N_\Phi$", value=9, min_value=3, max_value=36, step=1)
-                    pla_fov = st.number_input(r"Angular FOV half-width [$\mathrm{deg}$]", value=22.5, min_value=5.0, max_value=45.0, step=2.5)
-                with c_p3:
-                    pla_g_u = st.number_input(
-                        r"Geometric factor $G_U$ [$\mathrm{cm}^2\,\mathrm{sr}$]",
-                        value=7.8e-6, format="%.2e", min_value=1e-9,
-                        help=r"Defined with $\Delta U/U$ as in Nicolaou et al. (2020) Eq. (3). Equivalently $G_E = 2 G_U$ for $\Delta E/E$.",
-                    )
-                    pla_dtau = st.number_input(r"Acquisition time $\Delta\tau$ [$\mathrm{ms}$]", value=1.0, min_value=0.05, step=0.25)
-                    pla_seed = int(st.number_input("PLA Poisson RNG seed", value=1234, step=1))
-
-                c_d1, c_d2, c_d3 = st.columns([1.0, 1.0, 1.6])
-                with c_d1:
-                    pla_enable_dt = st.checkbox("Enable detector dead-time saturation", value=True)
-                with c_d2:
-                    pla_td = st.number_input(
-                        r"Dead time $t_d$ [$\mathrm{s}$]",
-                        value=1.0e-7, format="%.1e", min_value=0.0,
-                        disabled=not pla_enable_dt,
-                    )
-                with c_d3:
-                    order_label = st.radio(
-                        "Noise & saturation order:",
-                        [
-                            "Poisson -> Dead-time (updated physical order)",
-                            "Dead-time -> Poisson (Nicolaou et al., 2020)",
-                        ],
-                        index=0,
-                        disabled=not pla_enable_dt,
-                        horizontal=True,
-                    )
-                    pla_order = "poisson_then_deadtime" if "Poisson ->" in order_label else "deadtime_then_poisson"
-
-            pla_cfg = {
-                "n_e": int(pla_n_e),
-                "e_min_ev": float(pla_e_min),
-                "e_max_ev": float(pla_e_max),
-                "n_theta": int(pla_n_theta),
-                "fov_theta_deg": float(pla_fov),
-                "n_phi": int(pla_n_phi),
-                "fov_phi_deg": float(pla_fov),
-                "g_factor_u_cm2_sr": float(pla_g_u),
-                "dtau_ms": float(pla_dtau),
-                "enable_deadtime": bool(pla_enable_dt),
-                "dead_time_s": float(pla_td),
-                "noise_order": pla_order,
-                "pla_seed": pla_seed,
-            }
-
-            # --- Part A: Interactive Figure 2 Analog (Nicolaou et al., 2020) ---
-            st.markdown("---")
-            st.markdown("### 2D Instrument Count Distributions")
-
-            n_pts_ts = len(time_h)
-            snap_idx = st.slider(
-                "Select timestamp to inspect 3D count distribution (sample index):",
-                0, n_pts_ts - 1, n_pts_ts // 2,
-                key="pla_snap_idx",
-            )
-            t_snap_h = float(time_h[snap_idx])
-            n_snap = float(sim_data["n_density"][pla_idx][snap_idx])
-            vx_snap = float(sim_data["vx"][pla_idx][snap_idx])
-            vy_snap = float(sim_data["vy"][pla_idx][snap_idx])
-            vz_snap = float(sim_data["vz"][pla_idx][snap_idx])
-            v_snap = float(sim_data["v"][pla_idx][snap_idx])
-            t_snap_k = float(sim_data["t_temperature"][pla_idx][snap_idx])
-            t_snap_ev = t_snap_k * K_B / Q_E
-
-            pla_grid_snap = build_pla_grid(pla_cfg)
-            snap_rng = np.random.default_rng(pla_seed + snap_idx)
-            snap_res = simulate_pla_single_step(
-                n_snap, vx_snap, vy_snap, vz_snap, t_snap_k, pla_cfg, grid=pla_grid_snap, rng=snap_rng
-            )
-            t_out_ev = snap_res["t_out_k"] * K_B / Q_E if np.isfinite(snap_res["t_out_k"]) else np.nan
-
-            m1, m2, m3, m4 = st.columns(4)
-            with m1:
-                st.metric(
-                    r"Density $n$ [$\mathrm{cm}^{-3}$] (Meas / Input)",
-                    f"{snap_res['n_out_cm3']:.2f} / {n_snap:.2f}",
-                    delta=f"{100.0 * (snap_res['n_out_cm3'] - n_snap) / max(n_snap, 1e-12):+.2f}%",
-                )
-            with m2:
-                st.metric(
-                    r"Bulk speed $|V|$ [$\mathrm{km\,s}^{-1}$] (Meas / Input)",
-                    f"{snap_res['v_out_kms']:.1f} / {v_snap:.1f}",
-                    delta=f"{100.0 * (snap_res['v_out_kms'] - v_snap) / max(v_snap, 1e-12):+.2f}%",
-                )
-            with m3:
-                st.metric(
-                    r"Temperature $T$ [$\mathrm{eV}$] (Meas / Input)",
-                    f"{t_out_ev:.2f} / {t_snap_ev:.2f}",
-                    delta=f"{100.0 * (snap_res['t_out_k'] - t_snap_k) / max(t_snap_k, 1e-12):+.2f}%",
-                )
-            with m4:
-                st.metric(r"Active pixels ($C_{\mathrm{out}} > 1$)", f"{snap_res['n_active_pixels']}")
-                st.caption(f"Timestamp: t = {t_snap_h:.2f} h")
-
-            fig_f2 = plot_pla_counts_fig2(
-                pla_grid_snap,
-                snap_res["c_meas_3d"],
-                title_prefix=(
-                    rf"Node {pla_idx+1} at $t = {t_snap_h:.2f}\ \mathrm{{h}}$ | "
-                    rf"Input: $n={n_snap:.2f}\ \mathrm{{cm}}^{{-3}},\ |V|={v_snap:.1f}\ \mathrm{{km\,s}}^{{-1}},\ T={t_snap_ev:.1f}\ \mathrm{{eV}}$"
-                ),
-            )
-            st.pyplot(fig_f2)
-            plt.close(fig_f2)
-
-            # --- Part B: Full Time-Series Transfer Function & Moment Recovery ---
-            st.markdown("---")
-            st.markdown("### Full Time-Series Transfer Function (Synthetic Input vs PLA Measured Moments)")
-
-            run_pla_btn = st.button(
-                f"Run PLA transfer function on full time series (Node {pla_idx+1}, N = {n_pts_ts})",
-                type="primary",
-                key="run_pla_ts_btn",
-            )
-
-            pla_cache_key = (pla_idx, tuple(sorted(pla_cfg.items())))
-            if run_pla_btn:
-                with st.spinner("Forward-modeling VDF -> counts -> Poisson/dead-time -> moment inversion..."):
-                    t0_pla = time.perf_counter()
-                    pla_ts = run_pla_timeseries(
-                        sim_data["n_density"][pla_idx],
-                        sim_data["vx"][pla_idx],
-                        sim_data["vy"][pla_idx],
-                        sim_data["vz"][pla_idx],
-                        sim_data["t_temperature"][pla_idx],
-                        pla_cfg,
-                    )
-                    elapsed_pla = time.perf_counter() - t0_pla
-                    st.session_state["pla_results"] = {
-                        "key": pla_cache_key,
-                        "node_idx": pla_idx,
-                        "cfg": pla_cfg,
-                        "data": pla_ts,
-                        "elapsed": elapsed_pla,
-                    }
-
-            pla_state = st.session_state.get("pla_results", None)
-            if pla_state is not None and pla_state["key"] == pla_cache_key:
-                pla_ts = pla_state["data"]
-                st.success(f"PLA transfer function completed in {pla_state['elapsed']:.2f} s.")
-
-                n_in = sim_data["n_density"][pla_idx]
-                v_in = sim_data["v"][pla_idx]
-                vx_in = sim_data["vx"][pla_idx]
-                vy_in = sim_data["vy"][pla_idx]
-                vz_in = sim_data["vz"][pla_idx]
-                t_in = sim_data["t_temperature"][pla_idx]
-
-                n_m = pla_ts["n_meas"]
-                v_m = pla_ts["v_meas"]
-                vx_m = pla_ts["vx_meas"]
-                vy_m = pla_ts["vy_meas"]
-                vz_m = pla_ts["vz_meas"]
-                t_m = pla_ts["t_meas"]
-
-                def _err_stats(true_arr, meas_arr):
-                    valid = np.isfinite(true_arr) & np.isfinite(meas_arr) & (true_arr > 0)
-                    if not np.any(valid):
-                        return np.nan, np.nan, np.nan
-                    ratio = meas_arr[valid] / true_arr[valid]
-                    mean_ratio = float(np.mean(ratio))
-                    rel_rmse = float(np.sqrt(np.mean((ratio - 1.0) ** 2)) * 100.0)
-                    within_20 = float(np.mean(np.abs(ratio - 1.0) <= 0.20) * 100.0)
-                    return mean_ratio, rel_rmse, within_20
-
-                rn, rmsen, w20n = _err_stats(n_in, n_m)
-                rv, rmsev, w20v = _err_stats(v_in, v_m)
-                rt, rmset, w20t = _err_stats(t_in, t_m)
-
-                s1, s2, s3, s4 = st.columns(4)
-                with s1:
-                    st.metric(r"$\langle n_{\mathrm{meas}}/n_{\mathrm{in}} \rangle$", f"{rn:.4f}")
-                    st.caption(f"Rel. RMSE: {rmsen:.2f}% | Within ±20%: {w20n:.1f}%")
-                with s2:
-                    st.metric(r"$\langle |V|_{\mathrm{meas}}/|V|_{\mathrm{in}} \rangle$", f"{rv:.4f}")
-                    st.caption(f"Rel. RMSE: {rmsev:.2f}% | Within ±20%: {w20v:.1f}%")
-                with s3:
-                    st.metric(r"$\langle T_{\mathrm{meas}}/T_{\mathrm{in}} \rangle$", f"{rt:.4f}")
-                    st.caption(f"Rel. RMSE: {rmset:.2f}% | Within ±20%: {w20t:.1f}%")
-                with s4:
-                    st.metric("Median active pixels", f"{int(np.median(pla_ts['n_active_pixels']))}")
-                    sat_limit = (pla_cfg["dtau_ms"] * 1e-3) / max(pla_cfg["dead_time_s"], 1e-15) if pla_cfg["enable_deadtime"] and pla_cfg["dead_time_s"] > 0 else np.inf
-                    st.caption(f"Peak pixel count: {np.max(pla_ts['max_counts']):.0f}" + (f" (sat: {sat_limit:.0f})" if np.isfinite(sat_limit) else ""))
-
-                # Ground-segment DBM forecast comparison (CME transit time)
-                m_true = sim_data["metrics"][pla_idx]
-                cme_mask_i = sim_data["cme_mask"][pla_idx]
-                if run_cfg["flags"]["flux_rope"].lower() == "y" and np.any(cme_mask_i):
-                    v0_m, w_m, tt_m = compute_dbm_forecast(vx_m, cme_mask_i, r_probes[pla_idx], m_true["dbm_gamma"])
-                    if np.isfinite(m_true["dbm_tt_hours"]) and m_true["dbm_tt_hours"] > 0.0 and np.isfinite(tt_m):
-                        dt_err_min = (tt_m - m_true["dbm_tt_hours"]) * 60.0
-                        st.info(
-                            rf"**Ground-segment DBM CME forecast comparison (Node {pla_idx+1} $\to$ 1 au):**  "
-                            "\n"
-                            rf"- **Synthetic input:** $v_0 = {m_true['dbm_v0']:.1f}\ \mathrm{{km\,s}}^{{-1}}$, "
-                            rf"$w = {m_true['dbm_w']:.1f}\ \mathrm{{km\,s}}^{{-1}}$ $\rightarrow$ "
-                            rf"$t_{{\mathrm{{TT}}}} = {m_true['dbm_tt_hours']:.2f}\ \mathrm{{h}}$  "
-                            "\n"
-                            rf"- **PLA measured:** $v_0 = {v0_m:.1f}\ \mathrm{{km\,s}}^{{-1}}$, "
-                            rf"$w = {w_m:.1f}\ \mathrm{{km\,s}}^{{-1}}$ $\rightarrow$ "
-                            rf"$t_{{\mathrm{{TT}}}} = {tt_m:.2f}\ \mathrm{{h}}$ "
-                            rf"($\Delta t_{{\mathrm{{TT}}}} = {dt_err_min:+.2f}\ \mathrm{{min}}$)"
-                        )
-
-                cb = sim_data["cme_bounds"][pla_idx]
-                ht = sim_data["hcs_time"][pla_idx]
-                sb = sim_data["sheath_bounds"][pla_idx]
-
-                ptab_v, ptab_n, ptab_t, ptab_vcomp = st.tabs([
-                    r"Bulk Speed ($|V|$)",
-                    r"Proton Density ($n$)",
-                    r"Proton Temperature ($T$)",
-                    r"Velocity Components ($V_x, V_y, V_z$)",
-                ])
-
-                with ptab_v:
-                    fig_pv = plot_pla_timeseries_comparison(
-                        time_h, v_in, v_m,
-                        rf"Node {pla_idx+1}: Bulk Speed $|V|$ — Synthetic Input vs PLA Measured",
-                        r"$|V|\,\,[\mathrm{km\,s}^{-1}]$",
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_pv)
-                    plt.close(fig_pv)
-
-                with ptab_n:
-                    fig_pn = plot_pla_timeseries_comparison(
-                        time_h, n_in, n_m,
-                        rf"Node {pla_idx+1}: Proton Density $n$ — Synthetic Input vs PLA Measured",
-                        r"$n\,\,[\mathrm{cm}^{-3}]$",
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_pn)
-                    plt.close(fig_pn)
-
-                with ptab_t:
-                    fig_pt = plot_pla_timeseries_comparison(
-                        time_h, t_in, t_m,
-                        rf"Node {pla_idx+1}: Proton Temperature $T$ — Synthetic Input vs PLA Measured",
-                        r"$T\,\,[\mathrm{K}]$",
-                        is_log=True,
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_pt)
-                    plt.close(fig_pt)
-
-                with ptab_vcomp:
-                    fig_vx = plot_pla_timeseries_comparison(
-                        time_h, vx_in, vx_m, r"$V_x$ — Synthetic input vs PLA Measured",
-                        r"$V_x\,\,[\mathrm{km\,s}^{-1}]$", show_zero=True,
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_vx)
-                    plt.close(fig_vx)
-
-                    fig_vy = plot_pla_timeseries_comparison(
-                        time_h, vy_in, vy_m, r"$V_y$ — Synthetic vs PLA Measured",
-                        r"$V_y\,\,[\mathrm{km\,s}^{-1}]$", show_zero=True,
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_vy)
-                    plt.close(fig_vy)
-
-                    fig_vz = plot_pla_timeseries_comparison(
-                        time_h, vz_in, vz_m, r"$V_z$ — Synthetic vs PLA Measured",
-                        r"$V_z\,\,[\mathrm{km\,s}^{-1}]$", show_zero=True,
-                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
-                    )
-                    st.pyplot(fig_vz)
-                    plt.close(fig_vz)
-
-                # Export PLA measured vs synthetic time series
-                st.markdown("#### Export PLA Measured Plasma Data")
-                pla_cols = [
-                    time_h, vx_in, vy_in, vz_in, v_in, n_in, t_in,
-                    vx_m, vy_m, vz_m, v_m, n_m, t_m,
-                ]
-                pla_headers = [
-                    "Time [h]",
-                    "Vx_in [km/s]", "Vy_in [km/s]", "Vz_in [km/s]", "|V|_in [km/s]", "n_in [cm^-3]", "T_in [K]",
-                    "Vx_meas [km/s]", "Vy_meas [km/s]", "Vz_meas [km/s]", "|V|_meas [km/s]", "n_meas [cm^-3]", "T_meas [K]",
-                ]
-                pla_arr = np.column_stack(pla_cols)
-                pla_legend = "\n".join(f" {k+1}: {name}" for k, name in enumerate(pla_headers))
-                pla_hdr = (
-                    f"PLA Transfer Function Output (Synthetic Input vs Measured Moments)\n"
-                    f"Node: {pla_idx+1} | r = {r_probes[pla_idx]:.2f} au | lon = {lon_probes[pla_idx]:.2f} deg\n"
-                    f"G_U = {pla_cfg['g_factor_u_cm2_sr']:.2e} cm^2 sr | Dtau = {pla_cfg['dtau_ms']} ms | "
-                    f"Dead-time = {pla_cfg['dead_time_s']:.1e} s ({'ON' if pla_cfg['enable_deadtime'] else 'OFF'}, {pla_cfg['noise_order']})\n"
-                    f"{'-'*60}\nColumns:\n{pla_legend}"
-                )
-                pla_buf = io.StringIO()
-                np.savetxt(pla_buf, pla_arr, fmt="%.6f", header=pla_hdr, comments="# ")
-                st.download_button(
-                    label="Download PLA input + measured txt (13 columns)",
-                    data=pla_buf.getvalue(),
-                    file_name=f"PLA_Node_{pla_idx+1}_{r_probes[pla_idx]:.2f}au.txt",
-                    mime="text/plain",
-                    key="download_pla_btn",
-                )
-            elif pla_state is not None:
-                st.info("Instrument parameters or selected node changed. Click the button above to recompute the full PLA time series.")
-
-
-if __name__ == "__main__":
-    main()
+    if show_obs_overlay and y_obs_cal is not None:
+        ax_top.plot(time_h, y_obs_cal, color="tab:orange", linewidth=0.75, alpha=0.55, label="OBS pre-clean")
+    ax_top.plot(time_h, y_true, color="black", linewidth=1.1, alpha=0.85, label="Synthetic (input)")
+    ax_top.plot(time_h, y_meas, color="tab:red", linewidth=0.9, alpha=0.80, label="MAG measured")
+    ax_top.set_title(title)
+    ax_top.set_ylabel(ylabel)
+    if show_zero:
+        ax_top.axhline(0.0, color="gray", linestyle="--", linewidth=0.8)
+
+    diff = y_meas - y_true
+    ax_bot.plot(time_h, diff, color="tab:blue", linewidth=0.85)
+    ax_bot.axhline(0.0, color="black", linestyle="--", linewidth=0.9)
+    ax_bot.axhspan(-1.0, 1.0, color="gold", alpha=0.14, label=r"Vigil req. ($\pm 1.0\ \mathrm{nT}$)")
+    ax_bot.axhspan(-0.5, 0.5, color="green", alpha=0.16, label=r"Vigil goal ($\pm 0.5\ \mathrm{nT}$)")
+    ax_bot.set_ylabel(r"$\Delta B\,\,[\mathrm{nT}]$")
+    ax_bot.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax_bot.set_xlim(0.0, max(time_h))
+    max_err = float(np.nanmax(np.abs(diff))) if np.any(np.isfinite(diff)) else 1.0
+    lim = max(1.3, min(1.25 * max_err, max(2.0, 1.2 * max_err)))
+    ax_bot.set_ylim(-lim, lim)
+    ax_bot.legend(loc="upper right", fontsize="x-small", ncol=2)
+
+    for ax in (ax_top, ax_bot):
+        if cme_bounds is not None and len(cme_bounds) == 2 and not np.isnan(cme_bounds[0]):
+            ax.axvspan(cme_bounds[0], cme_bounds[1], color="red", alpha=0.12, label="CME (
