@@ -2408,7 +2408,7 @@ def main():
     @st.cache_data
     def load_orbit_data():
         try:
-            data = np.loadtxt("shield_9_constellation_orbits.txt", skiprows=1)
+            data = np.loadtxt("sdro_7_constellation_orbits.txt", skiprows=1)
             if data.ndim == 1:
                 data = data[None, :]
             return data, True
