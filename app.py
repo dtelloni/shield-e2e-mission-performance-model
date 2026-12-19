@@ -2729,36 +2729,96 @@ def main():
         with main_tab_helio:
             col_orb, col_corr = st.columns([1.2, 1.0])
             with col_orb:
-                st.markdown("### Constellation geometry (ecliptic plane)")
+                st.markdown("### Constellation geometry (Earth-centered, ecliptic plane)")
                 fig_orb, ax_orb = plt.subplots(figsize=(5.5, 5.5), subplot_kw={"projection": "polar"})
                 ax_orb.set_theta_zero_location("E")
                 ax_orb.set_theta_direction(1)
-                ax_orb.plot(0, 0, "o", markersize=14, color="gold", label="Sun")
-                th = np.linspace(0, 2 * np.pi, 200)
-                ax_orb.plot(th, np.ones_like(th), "k--", alpha=0.3)
-                ax_orb.plot(0, 1.0, "o", markersize=9, color="blue", label="Earth")
 
+                # Raggio orbitale terrestre (1.0 au di default; se hai R_earth(day) dall'ER3BP puoi passarlo qui)
+                r_earth = 1.0
+
+                # Trasformazione solo per il plot: eliocentrico (r_probes, lon_probes) -> centrato su Terra
+                r_arr = np.asarray(r_probes, dtype=float)
+                lon_rad = np.radians(lon_probes)
+                dx_probes = r_arr * np.cos(lon_rad) - r_earth
+                dy_probes = r_arr * np.sin(lon_rad)
+                rho_probes = np.hypot(dx_probes, dy_probes)
+                theta_probes = np.arctan2(dy_probes, dx_probes)
+
+                r_lim = max(float(np.max(rho_probes)), 0.15) * 1.35
+
+                # Arco dell'orbita terrestre (r_helio = r_earth) in coordinate polari centrate sulla Terra
+                th_arc = np.linspace(np.pi / 2, 3 * np.pi / 2, 400)
+                rho_arc = -2.0 * r_earth * np.cos(th_arc)
+                ax_orb.plot(th_arc, rho_arc, "k--", alpha=0.3)
+
+                # Terra all'origine
+                ax_orb.plot(0, 0, "o", markersize=9, color="blue", label="Earth", zorder=5)
+
+                # Direzione del Sole (a theta = pi, distanza r_earth)
+                if r_earth <= r_lim:
+                    ax_orb.plot(np.pi, r_earth, "o", markersize=14, color="gold", label="Sun", zorder=5)
+                else:
+                    ax_orb.annotate(
+                        "Sun",
+                        xy=(np.pi, r_lim * 0.98),
+                        xytext=(np.pi, r_lim * 0.72),
+                        ha="center", va="center", fontsize="small", fontweight="bold",
+                        color="darkorange",
+                        arrowprops=dict(arrowstyle="->", color="darkorange", lw=1.8),
+                        zorder=6,
+                    )
+
+                # Sonde
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
                 for i in range(num_probes):
                     ax_orb.plot(
-                        np.radians(lon_probes[i]), r_probes[i], marker="D", markersize=6,
-                        color=colors[i], markeredgecolor="black", label=f"Node {i+1}"
+                        theta_probes[i], rho_probes[i], marker="D", markersize=6,
+                        color=colors[i], markeredgecolor="black", label=f"Node {i+1}", zorder=6
                     )
 
-                if run_cfg["flags"]["flux_rope"].lower() == "y":
+                # Proiezione esatta del cono CME / Shock (definito rispetto al Sole) nel frame terrestre
+                has_cme = run_cfg["flags"]["flux_rope"].lower() == "y"
+                if has_cme:
                     phi_c = np.radians(run_cfg["cme"]["phi_cme_deg"])
                     hw_mc = np.radians(run_cfg["cme"]["half_width_cme_deg"])
                     hw_sh = hw_mc * run_cfg["cme"]["shock_width_ratio"]
-                    r_f = max(r_probes) * 1.1
-                    ang_sh = np.linspace(phi_c - hw_sh, phi_c + hw_sh, 100)
-                    ang_mc = np.linspace(phi_c - hw_mc, phi_c + hw_mc, 100)
-                    ax_orb.fill_between(ang_sh, 0, r_f, color="blue", alpha=0.12, label="Shock/Sheath")
-                    ax_orb.fill_between(ang_mc, 0, r_f, color="red", alpha=0.22, label="CME (MC)")
+                    r_f = float(np.max(r_arr)) * 1.1
 
-                ax_orb.set_ylim(0, max(r_probes + [1.0]) * 1.35)
-                ax_orb.set_yticks([0.5, 1.0, 1.5])
-                ax_orb.set_yticklabels([r"$0.5\ \mathrm{au}$", r"$1.0\ \mathrm{au}$", r"$1.5\ \mathrm{au}$"])
-                ax_orb.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=4, frameon=False, fontsize="x-small")
+                    th_g = np.linspace(0, 2 * np.pi, 361)
+                    rr_g = np.linspace(0, r_lim, 150)
+                    TH, RR = np.meshgrid(th_g, rr_g)
+
+                    # Coordinate eliocentriche dei punti della griglia terrestre
+                    X_h = r_earth + RR * np.cos(TH)
+                    Y_h = RR * np.sin(TH)
+                    R_h = np.hypot(X_h, Y_h)
+                    PHI_h = np.arctan2(Y_h, X_h)
+
+                    dphi = np.abs(np.arctan2(np.sin(PHI_h - phi_c), np.cos(PHI_h - phi_c)))
+                    if hw_sh > 0:
+                        f_sh = np.maximum(dphi / hw_sh, R_h / r_f)
+                        ax_orb.contourf(TH, RR, f_sh, levels=[0.0, 1.0], colors=["blue"], alpha=0.12, zorder=1)
+                    if hw_mc > 0:
+                        f_mc = np.maximum(dphi / hw_mc, R_h / r_f)
+                        ax_orb.contourf(TH, RR, f_mc, levels=[0.0, 1.0], colors=["red"], alpha=0.22, zorder=2)
+
+                tick_step = 0.05 if r_lim <= 0.25 else 0.1
+                yticks = np.arange(tick_step, r_lim, tick_step)
+                ax_orb.set_ylim(0, r_lim)
+                ax_orb.set_yticks(yticks)
+                ax_orb.set_yticklabels([rf"${v:.2f}\ \mathrm{{au}}$" for v in yticks])
+
+                handles, _ = ax_orb.get_legend_handles_labels()
+                if has_cme:
+                    handles.extend([
+                        Patch(facecolor="blue", alpha=0.12, label="Shock/Sheath"),
+                        Patch(facecolor="red", alpha=0.22, label="CME (MC)"),
+                    ])
+                ax_orb.legend(
+                    handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.14),
+                    ncol=4, frameon=False, fontsize="x-small"
+                )
                 fig_orb.subplots_adjust(bottom=0.22)
                 st.pyplot(fig_orb)
                 plt.close(fig_orb)
