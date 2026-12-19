@@ -20,8 +20,8 @@ ALFVEN_CONV = 1e-12 / np.sqrt(MU_0 * M_P * 1e6)
 BETA_CONV = (2.0 * MU_0 * K_B * 1e6) / 1e-18
 
 # Default 9-node ecliptic constellation used when no external orbit file is present
-DEFAULT_R_AU = [1.12, 1.10, 1.03, 0.93, 0.85, 0.85, 0.93, 1.03, 1.10]
-DEFAULT_LON_DEG = [0.00, 350.82, 344.62, 344.71, 353.34, 6.66, 15.29, 15.38, 9.18]
+DEFAULT_R_AU = [0.8833, 0.9279, 1.0151, 1.0753, 1.0748, 1.0139, 0.9268]
+DEFAULT_LON_DEG = [0.0000, 350.2386, 349.1390, 355.5660, 4.5586, 10.9124, 9.6783]
 
 
 # ===================================
@@ -2408,7 +2408,7 @@ def main():
     @st.cache_data
     def load_orbit_data():
         try:
-            data = np.loadtxt("sdro_7_constellation_orbits.txt", skiprows=1)
+            data = np.loadtxt("dro_7_constellation_orbits.txt", skiprows=1)
             if data.ndim == 1:
                 data = data[None, :]
             return data, True
