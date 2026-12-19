@@ -2724,7 +2724,7 @@ def main():
         ])
 
         # =======================================================
-        # TAB 1: EXISTING HELIOSPHERIC SIMULATOR (UNCHANGED)
+        # TAB 1: HELIOSPHERIC SIMULATOR 
         # =======================================================
         with main_tab_helio:
             col_orb, col_corr = st.columns([1.2, 1.0])
@@ -2737,6 +2737,23 @@ def main():
                 th = np.linspace(0, 2 * np.pi, 200)
                 ax_orb.plot(th, np.ones_like(th), "k--", alpha=0.3)
                 ax_orb.plot(0, 1.0, "o", markersize=9, color="blue", label="Earth")
+
+                # Key Region 1 (KR1) - cono di apertura +/- 68 gradi centrato sulla Terra
+                kr1_half_angle_deg = 68.0
+                tan_kr1 = np.tan(np.radians(kr1_half_angle_deg))
+
+                x1 = np.linspace(1.0, 0.0, 50)
+                y1 = -tan_kr1 * (x1 - 1.0)
+                y2 = np.linspace(tan_kr1, -tan_kr1, 50)
+                x2 = np.zeros_like(y2)
+                x3 = np.linspace(0.0, 1.0, 50)
+                y3 = tan_kr1 * (x3 - 1.0)
+                x_poly = np.concatenate([x1, x2, x3])
+                y_poly = np.concatenate([y1, y2, y3])
+                theta_poly = np.arctan2(y_poly, x_poly)
+                r_poly = np.hypot(x_poly, y_poly)
+
+                ax_orb.fill(theta_poly, r_poly, color="gold", alpha=0.2, label="Key Region 1", zorder=1)
 
                 colors = cm.rainbow(np.linspace(0, 1, num_probes))
                 for i in range(num_probes):
