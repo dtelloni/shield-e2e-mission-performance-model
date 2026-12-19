@@ -3,6 +3,7 @@ import time
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
+from matplotlib.patches import Patch
 import scipy.special as sp
 import scipy.signal as signal
 from scipy.optimize import fsolve, minimize
