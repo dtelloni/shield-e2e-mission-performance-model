@@ -19,14 +19,13 @@ OMEGA_SUN_SYN = 2.665e-6           # Synodic solar rotation rate [rad s^-1]
 ALFVEN_CONV = 1e-12 / np.sqrt(MU_0 * M_P * 1e6)
 BETA_CONV = (2.0 * MU_0 * K_B * 1e6) / 1e-18
 
-# Default 9-node ecliptic constellation used when no external orbit file is present
+# Default 7-node ecliptic constellation used when no external orbit file is present
 DEFAULT_R_AU = [0.8833, 0.9279, 1.0151, 1.0753, 1.0748, 1.0139, 0.9268]
 DEFAULT_LON_DEG = [0.0000, 350.2386, 349.1390, 355.5660, 4.5586, 10.9124, 9.6783]
 
-
-# ===================================
-# == 1. TURBULENCE & MATH ROUTINES ==
-# ===================================
+# ===========================================
+# == 1. TURBULENCE & MATHEMATICAL ROUTINES ==
+# ===========================================
 
 def theoretical_zeta_q(q_values, cascade_model, param):
     """Analytical inertial-range scaling exponents zeta_q for the selected cascade model."""
@@ -38,7 +37,6 @@ def theoretical_zeta_q(q_values, cascade_model, param):
         p_sim = float(param)
         term = 0.5 * ((2.0 * p_sim) ** (0.5 * q) + (2.0 * (1.0 - p_sim)) ** (0.5 * q))
         return (q / 3.0) - np.log2(term)
-
 
 def compute_spatial_correlation_matrix(
     r_au, lon_deg, lat_deg, v_avg_kms, lambda_perp_au, tau_c_hours, enable_corr=True
@@ -75,7 +73,6 @@ def compute_spatial_correlation_matrix(
 
     return C, L
 
-
 def _lognormal_logfield_psd(n_buf, dt, t_integral, lambda2):
     """Real-FFT spectrum of the stationary logarithmic Gaussian field omega(t)."""
     k = np.arange(n_buf)
@@ -87,7 +84,6 @@ def _lognormal_logfield_psd(n_buf, dt, t_integral, lambda2):
     c0 = float(c_tau[0])
     s_omega = np.maximum(np.real(np.fft.rfft(c_tau)), 0.0)
     return s_omega, c0
-
 
 def _generate_correlated_confined_p_model(
     num_probes, n_buf, dt, t_integral, p_sim, chol_L, rng_list
@@ -116,7 +112,6 @@ def _generate_correlated_confined_p_model(
 
     shift = int(rng_list[0].integers(0, block_len))
     return out[:, shift : shift + n_buf]
-
 
 def generate_correlated_turbulent_fields(
     num_probes,
@@ -205,7 +200,6 @@ def generate_correlated_turbulent_fields(
 
     return out
 
-
 def _longest_contiguous_true_slice(mask):
     """Returns (start, end) of the longest contiguous True interval in mask."""
     if not np.any(mask):
@@ -216,7 +210,6 @@ def _longest_contiguous_true_slice(mask):
     ends = np.where(diffs == -1)[0]
     best = int(np.argmax(ends - starts))
     return int(starts[best]), int(ends[best])
-
 
 def compute_structure_functions_and_flatness(
     series, dt, t_break, tau_steps, q_values=(1, 2, 3, 4, 5, 6), mask=None
@@ -257,7 +250,6 @@ def compute_structure_functions_and_flatness(
 
     return flatness, sq, zeta_q
 
-
 def compute_psd_segment(x, dt, mask=None):
     """One-sided Fourier PSD on the full series or longest contiguous stationary segment."""
     if mask is not None:
@@ -279,7 +271,6 @@ def compute_psd_segment(x, dt, mask=None):
 
     freqs = np.fft.rfftfreq(n_seg, d=dt)[1:-1]
     return freqs, psd
-
 
 def compute_welch_compressibility(b_mag, bx, by, bz, dt, mask=None):
     """Welch-estimated magnetic compressibility spectrum C_B(f) and integrated ratio."""
@@ -303,7 +294,6 @@ def compute_welch_compressibility(b_mag, bx, by, bz, dt, mask=None):
     cb_welch = np.clip(p_b[1:] / (p_tr[1:] + 1e-30), 0.0, 1.0)
     cb_integrated = float(np.sum(p_b[1:]) / (np.sum(p_tr[1:]) + 1e-30))
     return f_w[1:], cb_welch, cb_integrated
-
 
 def compute_dbm_forecast(vx_series, cme_mask, r_au, gamma):
     """Computes DBM transit time forecast to 1 au from a radial velocity time series."""
@@ -336,7 +326,6 @@ def compute_dbm_forecast(vx_series, cme_mask, r_au, gamma):
         tt_hours = np.nan
 
     return v0_cme, w_bg, tt_hours
-
 
 def calculate_probe_metrics(
     b_mag,
@@ -403,7 +392,6 @@ def calculate_probe_metrics(
         "dbm_gamma": float(gamma),
         "dbm_tt_hours": float(tt_hours),
     }
-
 
 def default_config(r_probes=None, lon_probes=None, lat_probes=None):
     """Default simulation parameter dictionary at 1 au."""
@@ -497,7 +485,6 @@ def default_config(r_probes=None, lon_probes=None, lat_probes=None):
             "hcs_si_offset_h": 6.0,
         },
     }
-
 
 # =============================
 # == 2. COMPUTATIONAL ENGINE ==
@@ -818,7 +805,7 @@ def run_simulation(cfg):
         by_bg_mean = b0_signed_y.copy()
         bz_bg_mean = np.zeros(n_points)
 
-        # Transverse velocity fluctuations coupled in Alfven units
+        # Transverse velocity fluctuations coupled in Alfvén units
         db_p1_eff = bx_i * u_p1_x + by_i * u_p1_y
         db_p1_eff = db_p1_eff - np.mean(db_p1_eff)
         db_p2_eff = bz_i - np.mean(bz_i)
@@ -1189,10 +1176,9 @@ def run_simulation(cfg):
 
     return time_hours, tau_minutes, master_seed, sim_data
 
-
-# ===============================================
-# == 2B. PLASMA ANALYZER (PLA) TRANSFER ENGINE ==
-# ===============================================
+# ==============================================
+# == 3. PLASMA ANALYZER (PLA) TRANSFER ENGINE ==
+# ==============================================
 
 def default_pla_config():
     """Default top-hat electrostatic analyzer parameters (Nicolaou et al., 2020)."""
@@ -1213,7 +1199,6 @@ def default_pla_config():
         "noise_order": "poisson_then_deadtime",  # or "deadtime_then_poisson"
         "pla_seed": 1234,
     }
-
 
 def build_pla_grid(pla_cfg):
     """Builds the 3D (E, Theta, Phi) pixel grid and integration weights for the plasma analyzer."""
@@ -1239,7 +1224,7 @@ def build_pla_grid(pla_cfg):
     u_edges_ms = np.sqrt(2.0 * (e_edges_ev * Q_E) / M_P)
     du_ms = np.diff(u_edges_ms)
 
-    # Elevation (Theta) and Azimuth (Phi) grids
+    # Elevation (Theta) and azimuth (Phi) grids
     theta_edges_deg = np.linspace(-fov_theta_deg, fov_theta_deg, n_theta + 1)
     theta_deg = 0.5 * (theta_edges_deg[:-1] + theta_edges_deg[1:])
     theta_rad = np.radians(theta_deg)
@@ -1296,7 +1281,6 @@ def build_pla_grid(pla_cfg):
         "dtau_s": dtau_s,
     }
 
-
 def _sample_poisson(rng, lam):
     """Safely draws Poisson counts, falling back to Gaussian approximation for lambda > 1e8."""
     lam_clean = np.maximum(np.nan_to_num(lam, nan=0.0, posinf=1e12, neginf=0.0), 0.0)
@@ -1307,7 +1291,6 @@ def _sample_poisson(rng, lam):
     if np.any(high):
         out[high] = np.maximum(0.0, np.rint(rng.normal(lam_clean[high], np.sqrt(lam_clean[high]))))
     return out
-
 
 def _apply_detector_and_invert(c_exp, pla_cfg, dtau_s, rng):
     """Applies Poisson counting statistics + optional dead-time saturation and recovers C_out."""
@@ -1341,7 +1324,6 @@ def _apply_detector_and_invert(c_exp, pla_cfg, dtau_s, rng):
         c_out = c_meas.copy()
 
     return c_meas, c_out
-
 
 def simulate_pla_single_step(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, grid=None, rng=None):
     """Simulates a single 3D (E, Theta, Phi) instrument scan and returns counts + derived moments."""
@@ -1402,7 +1384,6 @@ def simulate_pla_single_step(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, grid=N
         "t_out_k": t_out_k,
         "n_active_pixels": int(np.sum(c_out > 1.0)),
     }
-
 
 def run_pla_timeseries(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, batch_size=256):
     """Passes full synthetic plasma time series through the PLA forward/inverse pipeline."""
@@ -1481,12 +1462,9 @@ def run_pla_timeseries(n_cm3, vx_kms, vy_kms, vz_kms, t_k, pla_cfg, batch_size=2
         "max_counts": max_counts_ts,
     }
 
-
-
-# ================================================
-# == 2C. MAGNETOMETER (MAG) TRANSFER ENGINE     ==
-# ==     (Vigil / SolO Dual-Sensor Heritage)    ==
-# ================================================
+# ===========================================
+# == 4. MAGNETOMETER (MAG) TRANSFER ENGINE ==
+# ===========================================
 
 MAG_PRESETS = {
     "Vigil / Solar Orbiter heritage (FGM)": {
@@ -1509,9 +1487,8 @@ MAG_PRESETS = {
     },
 }
 
-
 def default_mag_config():
-    """Default dual-sensor fluxgate magnetometer parameters (Vigil / SolO heritage)."""
+    """Default dual-sensor fluxgate magnetometer parameters (Vigil / Solar Orbiter heritage)."""
     return {
         "dual_sensor": True,
         "d_obs_m": 7.0,
@@ -1545,14 +1522,13 @@ def default_mag_config():
         "sc_ac_freq_frac_nyq": 0.25,
         "sc_quad_frac": 0.08,
         # Cleaning / in-flight calibration
-        "grad_method": "dipole_ness",  # "dipole_ness", "picog_ac", "none"
+        "grad_method": "dipole_ness",
         "enable_ds_offset": True,
         "ds_window_min": 60.0,
         "ds_alfven_thr": 0.35,
         "ds_mask_transients": True,
         "mag_seed": 2026,
     }
-
 
 def _build_sensor_matrix(gain_pct_vec, euler_deg_vec, nonorth_deg_vec):
     """Builds the 3x3 linear fluxgate matrix M = G * S_nonorth * R_misalign."""
@@ -1580,7 +1556,6 @@ def _build_sensor_matrix(gain_pct_vec, euler_deg_vec, nonorth_deg_vec):
     ])
     return G @ S @ R
 
-
 def _fgm_noise_psd_target(freqs, noise_floor_1hz_pt, noise_corner_hz, noise_alpha):
     """One-sided fluxgate noise PSD S_eta(f) [nT^2 Hz^-1]."""
     f = np.asarray(freqs, dtype=float)
@@ -1595,7 +1570,6 @@ def _fgm_noise_psd_target(freqs, noise_floor_1hz_pt, noise_corner_hz, noise_alph
     else:
         out[pos] = s0
     return out
-
 
 def _generate_fgm_noise(n_pts, dt, noise_floor_1hz_pt, noise_corner_hz, noise_alpha, rng):
     """Generates 3-axis fluxgate noise matching target one-sided PSD S_eta(f) [nT^2 Hz^-1]."""
@@ -1621,7 +1595,6 @@ def _generate_fgm_noise(n_pts, dt, noise_floor_1hz_pt, noise_corner_hz, noise_al
         noise[:, ax_i] = np.fft.irfft(spec, n=n_buf)[start:end]
     return noise
 
-
 def _apply_mag_lpf(b_vec, lpf_frac_nyq):
     """Applies a 4th-order zero-phase Butterworth low-pass filter to a (N, 3) vector series."""
     if len(b_vec) < 30:
@@ -1632,7 +1605,6 @@ def _apply_mag_lpf(b_vec, lpf_frac_nyq):
     for k in range(3):
         out[:, k] = signal.sosfiltfilt(sos, b_vec[:, k])
     return out
-
 
 def _build_sc_disturbance_at_ref(time_sec, dt, mag_cfg):
     """Builds spacecraft dipole and quadrupole disturbance waveforms at d_ref_m [nT]."""
@@ -1674,7 +1646,6 @@ def _build_sc_disturbance_at_ref(time_sec, dt, mag_cfg):
 
     return b_dipole_ref, b_quad_ref, f_ac
 
-
 def _build_offset_drift(time_sec, drift_sin_nt, drift_rw_nt, rng):
     """Generates slow orbital sinusoidal drift plus Brownian random-walk offset drift [nT]."""
     n_pts = len(time_sec)
@@ -1693,7 +1664,6 @@ def _build_offset_drift(time_sec, drift_sin_nt, drift_rw_nt, rng):
         rw = np.zeros((n_pts, 3), dtype=float)
     return sin_drift + rw
 
-
 def _quantize_and_clip(b_analog, full_scale_nt, adc_res_pt):
     """Applies symmetric range clipping and uniform ADC quantization."""
     fs = max(float(full_scale_nt), 1e-3)
@@ -1705,7 +1675,6 @@ def _quantize_and_clip(b_analog, full_scale_nt, adc_res_pt):
     else:
         b_out = b_clip
     return b_out, sat_mask
-
 
 def _apply_gradiometry(b_obs, b_ibs, d_obs_m, d_ibs_m, method):
     """Applies dual-sensor gradiometer cleaning and returns cleaned field plus diagnostics."""
@@ -1767,7 +1736,6 @@ def _apply_gradiometry(b_obs, b_ibs, d_obs_m, d_ibs_m, method):
     info["picog_alphas"] = alphas
     info["picog_u1"] = eigvecs[:, 0].tolist()
     return b_clean, info
-
 
 def estimate_offset_davis_smith(b_vec, dt, window_min=60.0, alfven_thr=0.35, mask=None):
     """Estimates a constant 3-axis zero-offset via modulus-variance minimization
@@ -1862,7 +1830,7 @@ def estimate_offset_davis_smith(b_vec, dt, window_min=60.0, alfven_thr=0.35, mas
     }
 
 def run_mag_timeseries(bx, by, bz, dt, mag_cfg, stationary_mask=None):
-    """Runs the Vigil/SolO dual-sensor magnetometer forward and inverse pipeline."""
+    """Runs the Vigil/Solar Orbiter dual-sensor magnetometer forward and inverse pipeline."""
     rng = np.random.default_rng(int(mag_cfg.get("mag_seed", 2026)))
     b_true = np.column_stack([bx, by, bz]).astype(float)
     n_pts = len(b_true)
@@ -2008,16 +1976,14 @@ def run_mag_timeseries(bx, by, bz, dt, mag_cfg, stationary_mask=None):
         "grad_info": grad_info,
     }
 
-
 # =========================
-# == 3. PLOTTING HELPERS ==
+# == 5. PLOTTING HELPERS ==
 # =========================
 
 def _sci_tex(val):
     """Formats a float in scientific notation for inline LaTeX."""
     mant, exp = f"{val:.2e}".split("e")
     return rf"{mant} \times 10^{{{int(exp)}}}"
-
 
 def plot_timeseries(
     ax, x, y, title, ylabel, show_zero=False, is_log=False,
@@ -2051,7 +2017,6 @@ def plot_timeseries(
         by_label = dict(zip(labels, handles))
         ax.legend(by_label.values(), by_label.keys(), loc="upper right", fontsize="small", framealpha=0.8)
 
-
 def plot_psd(ax, f, psd, ref53, ref1, title, ylabel, flg, f_break):
     ax.loglog(f, psd, color="black", linewidth=1.2)
     ax.loglog(f, ref53, "g--", linewidth=1.5, label=r"$f^{-5/3}$")
@@ -2063,7 +2028,6 @@ def plot_psd(ax, f, psd, ref53, ref1, title, ylabel, flg, f_break):
     ax.set_xlabel(r"$\mathrm{Frequency}\,\,[\mathrm{Hz}]$")
     ax.legend(loc="lower left", fontsize="small")
 
-
 def plot_flatness(ax, t_min, flat, t_break_min, title):
     valid = np.isfinite(flat)
     ax.semilogx(t_min[valid], flat[valid], "ko-", markersize=4, linewidth=1.0)
@@ -2073,7 +2037,6 @@ def plot_flatness(ax, t_min, flat, t_break_min, title):
     ax.set_ylabel(r"$\mathcal{F}(\tau)$")
     ax.set_xlabel(r"$\mathrm{Timescale}\,\,\tau\,\,[\mathrm{min}]$")
     ax.legend(loc="upper right", fontsize="small")
-
 
 def plot_zeta_q(ax, q_vals, zeta_meas, zeta_th, title):
     ax.plot(q_vals, q_vals / 3.0, "k:", linewidth=1.2, label=r"K41 ($q/3$)")
@@ -2085,7 +2048,6 @@ def plot_zeta_q(ax, q_vals, zeta_meas, zeta_th, title):
     ax.set_ylabel(r"$\zeta_q$")
     ax.legend(loc="upper left", fontsize="small")
 
-
 def plot_mag_compressibility(ax, f, mag_comp, title, mean_comp=None):
     ax.loglog(f, mag_comp, "k-", linewidth=1.1)
     mc = float(np.nanmean(mag_comp)) if mean_comp is None else float(mean_comp)
@@ -2096,15 +2058,14 @@ def plot_mag_compressibility(ax, f, mag_comp, title, mean_comp=None):
     ax.set_xlabel(r"$\mathrm{Frequency}\,\,[\mathrm{Hz}]$")
     ax.legend(loc="lower left", fontsize="small")
 
-
 def plot_pla_counts_fig2(grid, c_meas_3d, title_prefix=""):
     """Polar-sector count distributions analogous to Figure 2 of Nicolaou et al. (2020)."""
     log10_e_edges = np.log10(grid["e_edges_ev"])
     theta_edges_rad = np.radians(grid["theta_edges_deg"])
     phi_edges_rad = np.radians(grid["phi_edges_deg"])
 
-    c_sum_phi = np.sum(c_meas_3d, axis=2)    # shape (n_e, n_theta)
-    c_sum_theta = np.sum(c_meas_3d, axis=1)  # shape (n_e, n_phi)
+    c_sum_phi = np.sum(c_meas_3d, axis=2)
+    c_sum_theta = np.sum(c_meas_3d, axis=1)
 
     log_c_phi = np.ma.masked_invalid(np.where(c_sum_phi > 0.0, np.log10(np.maximum(c_sum_phi, 1e-30)), np.nan))
     log_c_theta = np.ma.masked_invalid(np.where(c_sum_theta > 0.0, np.log10(np.maximum(c_sum_theta, 1e-30)), np.nan))
@@ -2152,7 +2113,6 @@ def plot_pla_counts_fig2(grid, c_meas_3d, title_prefix=""):
         fig.suptitle(title_prefix, fontsize=11, y=0.98)
     plt.tight_layout()
     return fig
-
 
 def plot_pla_timeseries_comparison(
     time_h, y_true, y_meas, title, ylabel, is_log=False,
@@ -2203,9 +2163,6 @@ def plot_pla_timeseries_comparison(
     ax_top.legend(by_label.values(), by_label.keys(), loc="upper right", fontsize="small", framealpha=0.85)
     plt.tight_layout()
     return fig
-
-
-
 
 def plot_mag_psd_diagnostic(b_true, b_obs_raw, b_meas, dt, mag_cfg, f_ac_hz=None, mask=None):
     """Trace PSD comparing true solar wind signal, raw OBS, cleaned MAG, and analytical noise floor."""
@@ -2273,7 +2230,6 @@ def plot_mag_psd_diagnostic(b_true, b_obs_raw, b_meas, dt, mag_cfg, f_ac_hz=None
     plt.tight_layout()
     return fig
 
-
 def plot_mag_gradiometry_diagnostic(time_h, mag_res):
     """Dual-sensor residual comparison: IBS error, OBS error, and cleaned error vector norm."""
     err_ibs = np.linalg.norm(mag_res["b_ibs_cal"] - mag_res["b_true"], axis=1)
@@ -2315,7 +2271,6 @@ def plot_mag_gradiometry_diagnostic(time_h, mag_res):
     plt.tight_layout()
     return fig
 
-
 def plot_mag_timeseries_comparison(
     time_h, y_true, y_meas, title, ylabel,
     cme_bounds=None, hcs_time=None, sheath_bounds=None, show_zero=True
@@ -2356,7 +2311,6 @@ def plot_mag_timeseries_comparison(
     plt.tight_layout()
     return fig
 
-
 def plot_mag_turbulence_impact(b_true, b_true_mag, b_meas, b_meas_mag, dt, t_break, tau_steps, mask=None):
     """Compares Welch magnetic compressibility C_B(f) and flatness F(tau) of Bz (input vs MAG measured)."""
     f_ct, cb_t, cb_int_t = compute_welch_compressibility(b_true_mag, b_true[:, 0], b_true[:, 1], b_true[:, 2], dt, mask=mask)
@@ -2395,9 +2349,8 @@ def plot_mag_turbulence_impact(b_true, b_true_mag, b_meas, b_meas_mag, dt, t_bre
     plt.tight_layout()
     return fig, cb_int_t, cb_int_m, flat_t, flat_m
 
-
 # ======================
-# == 4. WEB FRONT-END ==
+# == 6. WEB FRONT-END ==
 # ======================
 
 def main():
@@ -2457,7 +2410,7 @@ def main():
           and numerical 3D integration over $(U, \Theta, \Phi)$ to recover the "measured" moments
           $(n_{\mathrm{meas}}, \mathbf{V}_{\mathrm{meas}}, T_{\mathrm{meas}})$ and test ground-segment CME DBM forecasting.
 
-        **Dual-Sensor Fluxgate Magnetometer (MAG) transfer function (Vigil / SolO heritage):**
+        **Dual-Sensor Fluxgate Magnetometer (MAG) transfer function (Vigil / Solar Orbiter heritage):**
         - **Forward sensor model (OBS & IBS):** for each triaxial fluxgate $s \in \{\mathrm{OBS}, \mathrm{IBS}\}$
           mounted along a boom of length $d_{\mathrm{OBS}}$ (default $7.0\ \mathrm{m}$, Vigil heritage; Eastwood et al., 2024):
           $$\mathbf{B}_{\mathrm{raw},s}(t) = \mathcal{Q}_{\Delta B,\, B_{\max}}\!\Big[\,\mathbf{M}_s\,\big((\mathcal{H}*\mathbf{B}_{\mathrm{true}})(t) + \mathbf{B}_{\mathrm{SC},s}(t)\big) + \mathbf{O}_{0,s} + \mathbf{O}_{\mathrm{drift},s}(t) + \boldsymbol{\eta}_{\mathrm{FGM},s}(t)\,\Big],$$
@@ -2488,7 +2441,7 @@ def main():
         sim_day = st.sidebar.slider("Mission day (orbit position)", 1, int(len(orbit_data)), 1)
     else:
         sim_day = 1
-        st.sidebar.caption("Default 9-node ecliptic configuration")
+        st.sidebar.caption("Default 7-node ecliptic configuration")
 
     r_probes = [float(orbit_data[sim_day - 1, 1 + 2 * i]) for i in range(num_probes)]
     lon_probes = [float(orbit_data[sim_day - 1, 2 + 2 * i]) for i in range(num_probes)]
@@ -2690,7 +2643,7 @@ def main():
         r"heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) with "
         r"inertial-range multifractal turbulence ($\tau \le T_{\mathrm{break}}$), and simulates "
         r"in-situ observations via both a Top-Hat Electrostatic Plasma Analyzer (PLA) transfer function "
-        r"and a Dual-Sensor Fluxgate Magnetometer (MAG, Vigil / SolO heritage) transfer function."
+        r"and a Dual-Sensor Fluxgate Magnetometer (MAG, Vigil / Solar Orbiter heritage) transfer function."
     )
     st.markdown("---")
 
@@ -2723,9 +2676,10 @@ def main():
             "3. Magnetometer (MAG Transfer Function & Measured Field)",
         ])
 
-        # =======================================================
-        # TAB 1: HELIOSPHERIC SIMULATOR 
-        # =======================================================
+        # ===================================
+        # == TAB 1: HELIOSPHERIC SIMULATOR ==
+        # ===================================
+
         with main_tab_helio:
             col_orb, col_corr = st.columns([1.2, 1.0])
             with col_orb:
@@ -2738,7 +2692,7 @@ def main():
                 ax_orb.plot(th, np.ones_like(th), "k--", alpha=0.3)
                 ax_orb.plot(0, 1.0, "o", markersize=9, color="blue", label="Earth")
 
-                # Key Region 1 (KR1) - cono di apertura +/- 68 gradi centrato sulla Terra
+                # Key Region 1 (KR1)
                 kr1_half_angle_deg = 68.0
                 tan_kr1 = np.tan(np.radians(kr1_half_angle_deg))
 
@@ -2995,9 +2949,10 @@ def main():
                         mime="text/plain",
                     )
 
-        # =======================================================
-        # TAB 2: PLASMA ANALYZER (PLA) TRANSFER FUNCTION
-        # =======================================================
+        # ====================================================
+        # == TAB 2: PLASMA ANALYZER (PLA) TRANSFER FUNCTION ==
+        # ====================================================
+
         with main_tab_pla:
             st.markdown("### Top-Hat Electrostatic Plasma Analyzer (PLA) Transfer Function")
             st.markdown(
@@ -3068,7 +3023,7 @@ def main():
                 "pla_seed": pla_seed,
             }
 
-            # --- Part A: Interactive Figure 2 Analog (Nicolaou et al., 2020) ---
+            # --- Part A: Interactive Figure 2 Analog (Nicolaou et al., 2020) --- #
             st.markdown("---")
             st.markdown("### 2D Instrument Count Distributions")
 
@@ -3128,7 +3083,7 @@ def main():
             st.pyplot(fig_f2)
             plt.close(fig_f2)
 
-            # --- Part B: Full Time-Series Transfer Function & Moment Recovery ---
+            # --- Part B: Full Time-Series Transfer Function & Moment Recovery --- #
             st.markdown("---")
             st.markdown("### Full Time-Series Transfer Function (Synthetic Input vs PLA Measured Moments)")
 
@@ -3326,12 +3281,12 @@ def main():
             elif pla_state is not None:
                 st.info("Instrument parameters or selected node changed. Click the button above to recompute the full PLA time series.")
 
+        # =======================================================================
+        # == TAB 3: MAGNETOMETER (MAG) TRANSFER FUNCTION (VIGIL/Solar Orbiter) ==
+        # =======================================================================
 
-        # ========================================================
-        # TAB 3: MAGNETOMETER (MAG) TRANSFER FUNCTION (VIGIL/SolO)
-        # ========================================================
         with main_tab_mag:
-            st.markdown("### Dual-Sensor Fluxgate Magnetometer (MAG) Transfer Function (Vigil / SolO Heritage)")
+            st.markdown("### Dual-Sensor Fluxgate Magnetometer (MAG) Transfer Function (Vigil / Solar Orbiter Heritage)")
             st.markdown(
                 r"Models outboard (OBS) and inboard (IBS) triaxial fluxgate sensors mounted along a boom "
                 r"with a 12-parameter calibration matrix, colored $1/f$ + white noise, thermal offset drift, "
@@ -3621,7 +3576,7 @@ def main():
                         rf"(note: constant DC dipole offsets are handled by the Davis–Smith / Leinweber step)."
                     )
 
-                # --- Diagnostic 1: Trace PSD vs Noise Floor & SNR ---
+                # --- Diagnostic 1: Trace PSD vs Noise Floor & SNR --- #
                 st.markdown("---")
                 st.markdown("### 1. Spectral Response: Signal vs Noise Floor & SNR")
                 diag_mask_mag = sim_data["stationary_mask"][mag_idx] if run_cfg["flags"].get("stationary_diag_only", True) else None
@@ -3632,13 +3587,13 @@ def main():
                 st.pyplot(fig_mpsd)
                 plt.close(fig_mpsd)
 
-                # --- Diagnostic 2: Dual-Sensor Gradiometry & Boom Trade-off ---
+                # --- Diagnostic 2: Dual-Sensor Gradiometry & Boom Trade-off --- #
                 st.markdown("### 2. Dual-Sensor Gradiometry & Boom Length Attenuation")
                 fig_mgrad = plot_mag_gradiometry_diagnostic(time_h, mag_res)
                 st.pyplot(fig_mgrad)
                 plt.close(fig_mgrad)
 
-                # --- Diagnostic 3: Measured Time Series vs Synthetic Input ---
+                # --- Diagnostic 3: Measured Time Series vs Synthetic Input --- #
                 st.markdown("### 3. Measured Magnetic Field vs Synthetic Input")
                 mtab_x, mtab_y, mtab_z, mtab_mag, mtab_turb = st.tabs([
                     r"$B_x$", r"$B_y$", r"$B_z$", r"$|B|$", r"Turbulence Impact ($C_B$ & Flatness)"
@@ -3707,7 +3662,7 @@ def main():
                 mag_arr = np.column_stack(mag_cols)
                 mag_legend = "\n".join(f" {k+1}: {name}" for k, name in enumerate(mag_headers))
                 mag_hdr = (
-                    f"MAG Transfer Function Output (Vigil / SolO Dual-Sensor)\n"
+                    f"MAG Transfer Function Output (Vigil / Solar Orbiter Dual-Sensor)\n"
                     f"Node: {mag_idx+1} | r = {r_probes[mag_idx]:.2f} au | lon = {lon_probes[mag_idx]:.2f} deg\n"
                     f"Dual-sensor: {mag_cfg['dual_sensor']} | d_OBS = {mag_cfg['d_obs_m']} m | d_IBS = {mag_cfg['d_ibs_m']} m | "
                     f"Grad: {mag_cfg['grad_method']} | D-S offset: {mag_cfg['enable_ds_offset']}\n"
@@ -3725,7 +3680,6 @@ def main():
                 )
             elif mag_state is not None:
                 st.info("Instrument parameters or selected node changed. Click the button above to recompute the full MAG time series.")
-
 
 if __name__ == "__main__":
     main()
