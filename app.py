@@ -506,9 +506,15 @@ def default_config(r_probes=None, lon_probes=None, lat_probes=None):
             "gcr_phi_mv": 600.0,
             "gcr_radial_grad_pct_au": 3.0,
             "gcr_scint_pct": 1.2,
+            "solar_polarity": "A > 0",
             "quiet_supra_3mev": 0.004,
             "sep_turb_sigma": 0.28,
+            "ep_he_lambda_perp_au": 0.25,
             "enable_dropouts": True,
+            "pad_boresight": "parker_sunward",
+            "pad_kappa_onset": 2.5,
+            "pad_iso_h": 8.0,
+            "pad_kappa_mc_bi": 2.0,
             "hcs_gcr_mod_pct": 3.0,
             "hps_supra_amp": 0.15,
             "cir_fd_pct": 5.0,
@@ -517,8 +523,12 @@ def default_config(r_probes=None, lon_probes=None, lat_probes=None):
             "cme_sep_gamma1": 1.5,
             "cme_sep_gamma2": 3.8,
             "cme_sep_e0_mev": 35.0,
+            "cme_hts_delta_g1": 0.45,
             "cme_sep_conn_sigma_deg": 35.0,
+            "enable_reservoir": True,
+            "cme_res_eq_h": 18.0,
             "cme_esp_amp_3mev": 600.0,
+            "cme_fd_precursor_pct": 2.0,
             "cme_fd_sheath_pct": 5.0,
             "cme_fd_mc_pct": 8.0,
             "cme_fd_rec_h": 24.0,
@@ -572,7 +582,10 @@ def run_simulation(cfg):
     ]
     seeds = dict(zip(stream_names, master_ss.spawn(len(stream_names))))
     ep_ss = np.random.SeedSequence([master_seed, 9001])
-    ep_stream_names = ["g_gcr_f", "g_gcr_s", "g_sep_f", "g_sep_s", "g_drop_f", "g_drop_s", "g_sep_sh"]
+    ep_stream_names = [
+        "g_gcr_f", "g_gcr_s", "g_sep_f", "g_sep_s", "g_drop_f", "g_drop_s", "g_sep_sh",
+        "g_gcr_he_f", "g_gcr_he_s", "g_sep_he_f", "g_sep_he_s",
+    ]
     ep_seeds = dict(zip(ep_stream_names, ep_ss.spawn(len(ep_stream_names))))
 
     has_cir = flg["include_shock"].lower() == "y"
@@ -664,14 +677,32 @@ def run_simulation(cfg):
     else:
         gb_par_s = db_p1_s = db_p2_s = dw_p1_s = dw_p2_s = dv_par_s = gn_s = gt_s = zeros_bank
 
-    def gen_ep_bank(stream_key, has_break, custom_interm=None):
+    # Energy-dependent spatial correlation: broad high-E coherence (large r_L / lambda_par) + fast Parker-spiral lag
+    ep_cfg_top = cfg["energetic"]
+    lam_perp_he = max(float(ep_cfg_top.get("ep_he_lambda_perp_au", 0.25)), 2.0 * float(sim["lambda_perp_au"]))
+    tau_c_he = max(36.0, 3.0 * float(sim["tau_c_hours"]))
+    corr_matrix_he, chol_L_he = compute_spatial_correlation_matrix(
+        r_probes,
+        lon_probes,
+        lat_probes,
+        v_avg_ref,
+        lam_perp_he,
+        tau_c_he,
+        enable_corr=bool(sim["enable_advective_corr"]),
+    )
+    l_spiral_1au_ref = parker_spiral_length_au(1.0, v_avg_ref, omega_sun=omega_sun)
+    l_spiral_probes = np.array([parker_spiral_length_au(float(rp), v_avg_ref, omega_sun=omega_sun) for rp in r_probes])
+    # Fast ballistic propagation lag (~0.5c along Parker spiral -> ~1-3 min across DRO)
+    delta_t_he_sec = ((l_spiral_probes - l_spiral_1au_ref) * AU_TO_KM) / (0.5 * C_LIGHT_KMS)
+
+    def gen_ep_bank(stream_key, has_break, custom_interm=None, use_he_corr=False):
         ip = interm_param if custom_interm is None else custom_interm
         return generate_correlated_turbulent_fields(
             num_probes=num_probes,
             n_points=n_points,
             dt=dt,
-            time_shifts_sec=delta_t_adv_sec,
-            chol_L=chol_L,
+            time_shifts_sec=delta_t_he_sec if use_he_corr else delta_t_adv_sec,
+            chol_L=chol_L_he if use_he_corr else chol_L,
             f_break=f_break,
             t_integral=t_break,
             cascade_model=cascade_model,
@@ -685,15 +716,19 @@ def run_simulation(cfg):
         g_gcr_f = gen_ep_bank("g_gcr_f", True)
         g_sep_f = gen_ep_bank("g_sep_f", True)
         g_drop_f = gen_ep_bank("g_drop_f", False)
+        g_gcr_he_f = gen_ep_bank("g_gcr_he_f", True, use_he_corr=True)
+        g_sep_he_f = gen_ep_bank("g_sep_he_f", True, use_he_corr=True)
     else:
-        g_gcr_f = g_sep_f = g_drop_f = zeros_bank
+        g_gcr_f = g_sep_f = g_drop_f = g_gcr_he_f = g_sep_he_f = zeros_bank
 
     if need_slow:
         g_gcr_s = gen_ep_bank("g_gcr_s", False)
         g_sep_s = gen_ep_bank("g_sep_s", False)
         g_drop_s = gen_ep_bank("g_drop_s", False)
+        g_gcr_he_s = gen_ep_bank("g_gcr_he_s", False, use_he_corr=True)
+        g_sep_he_s = gen_ep_bank("g_sep_he_s", False, use_he_corr=True)
     else:
-        g_gcr_s = g_sep_s = g_drop_s = zeros_bank
+        g_gcr_s = g_sep_s = g_drop_s = g_gcr_he_s = g_sep_he_s = zeros_bank
 
     g_sep_sh_bank = zeros_bank
     if has_cme:
@@ -770,6 +805,8 @@ def run_simulation(cfg):
         ep_cr_shock = 1.2
         ep_w_sh_sec = float(cfg["cme"]["shock_cme_width_pts"]) * dt
         ep_mc_chord_frac = 1.0
+        ep_v_sh_kms = float(v0_cme) if np.isfinite(v0_cme) else float(v_avg_ref)
+        ep_b0_mean_nt = float(bg["b0_mag"])
         ep_hps_gauss = np.zeros(n_points, dtype=float)
         ep_xi_sheath = np.zeros(n_points, dtype=float)
         ep_xi_mc = np.zeros(n_points, dtype=float)
@@ -1045,6 +1082,8 @@ def run_simulation(cfg):
                 ep_cr_shock = float(cr_shock_i)
                 ep_w_sh_sec = float(w_sh_sec)
                 ep_mc_chord_frac = float(chord_half_au / max(r_mc_i_au, 1e-6)) if ep_hits_mc else 0.0
+                ep_v_sh_kms = float(v_avg_ref + (cr_shock_i - 1.0) * cme_cfg["cme_v_jump_scale"])
+                ep_b0_mean_nt = float(np.mean(b0_mag_i))
 
                 if hits_mc and half_dur_sec_i > 2.0 * dt:
                     fade_mc_sec = max(6.0 * dt, 0.06 * 2.0 * half_dur_sec_i)
@@ -1266,16 +1305,19 @@ def run_simulation(cfg):
         out_lists["y_ref_t_53"].append(y_ref_t_53_i)
         out_lists["y_ref_t_1"].append(y_ref_t_1_i)
         # Synthetic energetic proton environment (GCR + HCS/HPS + CIR + CME SEP/ESP/FD)
-        # Coupled to local MHD fields (B_i, V_i) and Cholesky-correlated multifractal turbulence (C_ij)
+        # Coupled to local MHD fields (B_i, V_i), PAD/FoV geometry, cumulative ForbMod barriers,
+        # and energy-dependent Cholesky-correlated multifractal turbulence (C_ij_LE & C_ij_HE)
         v_sw_mean_i = float(np.mean(v_sw_i))
         l_spiral_i = parker_spiral_length_au(r_i, v_sw_mean_i, omega_sun=omega_sun)
 
-        g_gcr_i = g_gcr_f[i] * s_f + g_gcr_s[i] * s_s
-        g_sep_i = g_sep_f[i] * s_f + g_sep_s[i] * s_s
+        g_gcr_le_i = g_gcr_f[i] * s_f + g_gcr_s[i] * s_s
+        g_sep_le_i = g_sep_f[i] * s_f + g_sep_s[i] * s_s
+        g_gcr_he_i = g_gcr_he_f[i] * s_f + g_gcr_he_s[i] * s_s
+        g_sep_he_i = g_sep_he_f[i] * s_f + g_sep_he_s[i] * s_s
         g_drop_i = g_drop_f[i] * s_f + g_drop_s[i] * s_s
         if has_cme and ep_hits_shock:
-            g_sep_i = g_sep_i * np.sqrt(1.0 - ep_xi_sheath) + g_sep_sh_bank[i] * np.sqrt(ep_xi_sheath)
-            g_gcr_i = g_gcr_i * np.sqrt(1.0 - ep_xi_sheath) + g_sep_sh_bank[i] * np.sqrt(ep_xi_sheath)
+            g_sep_le_i = g_sep_le_i * np.sqrt(1.0 - ep_xi_sheath) + g_sep_sh_bank[i] * np.sqrt(ep_xi_sheath)
+            g_gcr_le_i = g_gcr_le_i * np.sqrt(1.0 - ep_xi_sheath) + g_sep_sh_bank[i] * np.sqrt(ep_xi_sheath)
 
         # Convected intermittent flux-tube dropouts (Mazur et al. 2000), suppressed inside closed MC
         drop_excess = np.maximum(-g_drop_i - 1.50, 0.0)
@@ -1287,24 +1329,75 @@ def run_simulation(cfg):
         vb_turb_i = np.clip((v_mag_i * b_mag_i) / vb_macro_i - 1.0, -0.6, 2.5)
         b_comp_ratio_i = np.clip(b_mag_i / np.maximum(b0_mag_i, 0.5), 0.30, 3.50)
 
+        # Pitch-angle geometry: cos(theta_B) between RML-RAD boresight and sunward local field line b_sun(t)
+        # In outward sector (Pi >= 0), anti-sunward streaming particles arrive from -B/|B|; in inward sector, from +B/|B|.
+        pol_sgn = np.where(pi_hcs_i >= 0.0, 1.0, -1.0)
+        inv_bmag = 1.0 / np.maximum(b_mag_i, 1e-6)
+        bsun_x = -pol_sgn * bx_i * inv_bmag
+        bsun_y = -pol_sgn * by_i * inv_bmag
+        bsun_z = -pol_sgn * bz_i * inv_bmag
+
+        boresight_mode = cfg["energetic"].get("pad_boresight", "parker_sunward")
+        if boresight_mode == "radial_sunward":
+            n_fov = np.array([-1.0, 0.0, 0.0])
+        elif boresight_mode == "anti_sunward":
+            n_fov = np.array([1.0, 0.0, 0.0])
+        else:
+            # Nominal sunward Parker spiral (45 deg solar west of Sun-SC line)
+            n_fov = np.array([-np.cos(np.radians(45.0)), np.sin(np.radians(45.0)), 0.0])
+        cos_theta_b_i = np.clip(bsun_x * n_fov[0] + bsun_y * n_fov[1] + bsun_z * n_fov[2], -1.0, 1.0)
+
+        # Cumulative magnetic-barrier Forbush Decrease profiles (ForbMod-inspired, driven by actual |B_i|, |V_i|)
+        tau_rec_sec = max(float(cfg["energetic"]["cme_fd_rec_h"]) * 3600.0, 3600.0)
+        fd_sh_barrier_i = np.zeros(n_points, dtype=float)
+        fd_mc_barrier_i = np.zeros(n_points, dtype=float)
+
         if has_cme:
             cme_cfg_ep = cfg["cme"]
             # Realistic Parker-spiral footpoint connectivity with East-West asymmetry (Lario et al. 2013)
             phi_fp_deg_i = float(lon_wrapped[i] + np.degrees((omega_sun * r_i * AU_TO_KM) / max(v_sw_mean_i, 100.0)))
             phi_src_deg = float(cme_cfg_ep["phi_cme_deg"] + np.degrees((omega_sun * AU_TO_KM) / max(v_avg_ref, 100.0)))
             dphi_signed = float(((phi_fp_deg_i - phi_src_deg + 180.0) % 360.0) - 180.0)
-            # Peak SEP connection shifted ~8 deg westward of CME nose along the Parker spiral
             delta_conn = dphi_signed - 8.0
             sig_conn = max(float(cfg["energetic"]["cme_sep_conn_sigma_deg"]), 5.0)
             sig_side = (1.15 * sig_conn) if (delta_conn >= 0.0) else (0.85 * sig_conn)
             w_conn_i = float(np.exp(-0.5 * (delta_conn / sig_side) ** 2))
             dphi_eff_i = abs(delta_conn)
+
             # Solar release time preceding 1 au CME arrival (kept safely inside simulation window)
             t_sh_1au_est = t_center_1au_sec - 0.5 * cme_cfg_ep["fr_dur_max_h"] * 3600.0 - cme_cfg_ep["gap_shock_cme_hours"] * 3600.0
             t_transit_est = min(0.32 * (n_points * dt), (0.85 * AU_TO_KM) / max(v0_cme, 400.0))
             t_rel_sec_i = float(max(0.08 * (n_points * dt), t_sh_1au_est - t_transit_est))
+
+            # Exact non-relativistic DSA spectral index & physical ESP cutoff energy
+            gamma_dsa_esp = float(np.clip((ep_cr_shock + 2.0) / (2.0 * max(ep_cr_shock - 1.0, 0.15)), 1.0, 6.0))
+            emax_esp_mev = float(np.clip(20.0 * ((ep_v_sh_kms / 800.0) ** 2) * (ep_b0_mean_nt / 7.5), 6.0, 150.0))
+
+            if ep_hits_shock:
+                decay_rec = float(np.exp(-dt / tau_rec_sec))
+                # Step 1: leaky cumulative integral of actual simulated sheath excess V*|B| - V_bg*B0
+                vb_excess_sh = np.maximum(v_mag_i * b_mag_i - vb_macro_i, 0.0) * ep_xi_sheath
+                i_sh_cum = signal.lfilter([dt], [1.0, -decay_rec], vb_excess_sh)
+                gap_ref_sec = max(float(cme_cfg_ep["gap_shock_cme_hours"]) * 3600.0 * r_i, 1800.0)
+                i_sh_ref = max(0.85 * float(np.mean(vb_macro_i)) * gap_ref_sec, 1.0)
+                fd_sh_barrier_i = np.clip(i_sh_cum / i_sh_ref, 0.0, 3.0)
+
+                # Step 2: closed-loop Lundquist MC diffusive barrier + leaky wake recovery
+                if ep_hits_mc and np.isfinite(ep_t_mc_start_sec) and np.isfinite(ep_t_mc_end_sec):
+                    mc_dur = max(ep_t_mc_end_sec - ep_t_mc_start_sec, 1800.0)
+                    u_mc = np.clip((time_sec - ep_t_mc_start_sec) / mc_dur, 0.0, 1.0)
+                    b_mc_ref = max(float(cme_cfg_ep["fr_amp_max"]) * ((1.0 / r_i) ** 2), 1.0)
+                    b_mc_loc = b_mag_i * ep_xi_mc
+                    # Diffusive penetration core proportional to actual local |B_MC(t)| * sin(pi u)
+                    core_diff = (b_mc_loc / b_mc_ref) * np.sin(np.pi * u_mc) * ((time_sec >= ep_t_mc_start_sec) & (time_sec <= ep_t_mc_end_sec))
+                    # Cumulative leaky wake from actual local MC magnetic barrier
+                    i_mc_cum = signal.lfilter([dt], [1.0, -decay_rec], b_mc_loc)
+                    mc_dur_ref = max(float(cme_cfg_ep["fr_dur_max_h"]) * 3600.0 * r_i, 3600.0)
+                    i_mc_ref = max(0.55 * b_mc_ref * mc_dur_ref, 1.0)
+                    fd_mc_barrier_i = np.clip(ep_mc_chord_frac * (0.65 * core_diff + 0.45 * (i_mc_cum / i_mc_ref)), 0.0, 3.0)
         else:
             dphi_signed, dphi_eff_i, w_conn_i, t_rel_sec_i = 0.0, 0.0, 0.0, np.nan
+            gamma_dsa_esp, emax_esp_mev = np.nan, np.nan
 
         ep_meta_i = {
             "r_au": r_i,
@@ -1329,14 +1422,21 @@ def run_simulation(cfg):
             "cr_shock_i": ep_cr_shock,
             "w_sh_sec": ep_w_sh_sec,
             "mc_chord_frac": ep_mc_chord_frac,
-            # Time-resolved local MHD + Cholesky-correlated turbulent drivers
+            "gamma_dsa_esp": gamma_dsa_esp,
+            "emax_esp_mev": emax_esp_mev,
+            # Time-resolved local MHD, PAD/FoV, ForbMod barrier & dual-scale Cholesky turbulent drivers
             "time_sec": time_sec,
-            "g_gcr": g_gcr_i,
-            "g_sep": g_sep_i,
+            "g_gcr_le": g_gcr_le_i,
+            "g_gcr_he": g_gcr_he_i,
+            "g_sep_le": g_sep_le_i,
+            "g_sep_he": g_sep_he_i,
             "ep_var_mod": ep_var_mod,
             "dropout": dropout_i,
             "vb_turb": vb_turb_i,
             "b_comp_ratio": b_comp_ratio_i,
+            "cos_theta_b": cos_theta_b_i,
+            "fd_sh_barrier": fd_sh_barrier_i,
+            "fd_mc_barrier": fd_mc_barrier_i,
             "chi": chi_i,
             "gamma_cir": gamma_cir_i,
             "pi_hcs": pi_hcs_i,
@@ -1362,6 +1462,7 @@ def run_simulation(cfg):
         for k in keys_list
     }
     sim_data["corr_matrix"] = corr_matrix
+    sim_data["corr_matrix_he"] = corr_matrix_he
     sim_data["delta_t_adv_sec"] = delta_t_adv_sec
     sim_data["delta_t_corot_sec"] = delta_t_corot_sec
     sim_data["q_values"] = q_values
@@ -2209,12 +2310,77 @@ def parker_spiral_length_au(r_au, v_sw_kms, omega_sun=OMEGA_SUN_SYN):
     return 0.5 * (r * np.sqrt(1.0 + ar ** 2) + np.arcsinh(ar) / max(a, 1e-12))
 
 
+def _build_pad_fov_lut(fov_half_deg=60.0, n_ct=81, n_k=81, k_max=4.5):
+    """Precomputes 2D lookup tables for exact FoV-cone-averaged unidirectional and bidirectional PADs."""
+    c0 = np.cos(np.radians(fov_half_deg))
+    gl_x, gl_w = np.polynomial.legendre.leggauss(12)
+    cos_psi = 0.5 * (1.0 - c0) * gl_x + 0.5 * (1.0 + c0)
+    sin_psi = np.sqrt(np.maximum(1.0 - cos_psi ** 2, 0.0))
+    w_psi = 0.5 * gl_w
+
+    ct_grid = np.linspace(-1.0, 1.0, n_ct)
+    k_grid = np.linspace(0.0, k_max, n_k)
+    ct, kap = np.meshgrid(ct_grid, k_grid, indexing="ij")
+    st = np.sqrt(np.maximum(1.0 - ct ** 2, 0.0))
+
+    a = kap[..., None] * ct[..., None] * cos_psi
+    b = kap[..., None] * st[..., None] * sin_psi
+    i0e_b = sp.i0e(b)
+
+    small = kap < 1e-4
+    safe_k = np.where(small, 1.0, kap)
+    norm_fac = (2.0 * safe_k) / np.maximum(1.0 - np.exp(-2.0 * safe_k), 1e-12)
+
+    uni = norm_fac * np.sum(np.exp(a + b - safe_k[..., None]) * i0e_b * w_psi, axis=-1)
+    bi = norm_fac * np.sum(
+        0.5 * (np.exp(a + b - safe_k[..., None]) + np.exp(-a + b - safe_k[..., None])) * i0e_b * w_psi,
+        axis=-1,
+    )
+    return {
+        "n_ct": n_ct,
+        "n_k": n_k,
+        "k_max": k_max,
+        "uni": np.where(small, 1.0, uni),
+        "bi": np.where(small, 1.0, bi),
+    }
+
+
+_PAD_FOV_LUT_60 = _build_pad_fov_lut(fov_half_deg=60.0)
+
+
+def eval_pad_fov_factor(cos_theta_b, kappa, bidirectional=False):
+    """Fast 2D bilinear evaluation of exact 60-deg FoV-averaged PAD modulation factor."""
+    lut_tbl = _PAD_FOV_LUT_60["bi"] if bidirectional else _PAD_FOV_LUT_60["uni"]
+    n_ct = _PAD_FOV_LUT_60["n_ct"]
+    n_k = _PAD_FOV_LUT_60["n_k"]
+    k_max = _PAD_FOV_LUT_60["k_max"]
+
+    ct_b, k_b = np.broadcast_arrays(np.asarray(cos_theta_b, dtype=float), np.asarray(kappa, dtype=float))
+    ct_c = np.clip(ct_b, -1.0, 1.0)
+    k_c = np.clip(k_b, 0.0, k_max)
+
+    fi = (ct_c + 1.0) * 0.5 * (n_ct - 1)
+    fj = (k_c / k_max) * (n_k - 1)
+    i0 = np.clip(np.floor(fi).astype(int), 0, n_ct - 2)
+    j0 = np.clip(np.floor(fj).astype(int), 0, n_k - 2)
+    di = fi - i0
+    dj = fj - j0
+
+    return (
+        (1.0 - di) * (1.0 - dj) * lut_tbl[i0, j0]
+        + di * (1.0 - dj) * lut_tbl[i0 + 1, j0]
+        + (1.0 - di) * dj * lut_tbl[i0, j0 + 1]
+        + di * dj * lut_tbl[i0 + 1, j0 + 1]
+    )
+
+
 def band_spectrum_norm10(e_mev, gamma1=1.5, gamma2=3.8, e0_mev=35.0):
-    """Double power-law Band function (Band et al., 1993; Mewaldt et al., 2012), normalized to 1 at 10 MeV."""
+    """Double power-law Band function (Band et al., 1993; Mewaldt et al., 2012), normalized to 1 at 10 MeV.
+    Supports both scalar and time-varying (Nt, 1) arrays for gamma1 and e0_mev."""
     e = np.maximum(np.asarray(e_mev, dtype=float), 1e-3)
-    g1 = float(gamma1)
-    g2 = max(float(gamma2), g1 + 0.15)
-    e0 = max(float(e0_mev), 2.0)
+    g1 = np.asarray(gamma1, dtype=float)
+    g2 = np.maximum(np.asarray(gamma2, dtype=float), g1 + 0.15)
+    e0 = np.maximum(np.asarray(e0_mev, dtype=float), 2.0)
     eb = (g2 - g1) * e0
 
     def _raw(x):
@@ -2222,15 +2388,17 @@ def band_spectrum_norm10(e_mev, gamma1=1.5, gamma2=3.8, e0_mev=35.0):
         high = ((eb / 10.0) ** (g2 - g1)) * np.exp(g1 - g2) * ((x / 10.0) ** (-g2))
         return np.where(x <= eb, low, high)
 
-    norm_val = float(_raw(np.array([10.0]))[0])
-    return _raw(e) / max(norm_val, 1e-30)
+    norm_val = np.maximum(_raw(10.0), 1e-30)
+    return _raw(e) / norm_val
 
 
 def _extract_ep_drivers(time_sec_batch, ep_meta, idx_batch=None):
-    """Slices (fast path) or interpolates local MHD and turbulent drivers from ep_meta."""
+    """Slices (fast path) or interpolates local MHD, PAD, ForbMod & dual-scale turbulent drivers."""
     keys = (
-        "g_gcr", "g_sep", "ep_var_mod", "dropout", "vb_turb",
-        "b_comp_ratio", "chi", "gamma_cir", "pi_hcs", "hps_gauss", "xi_sheath", "xi_mc",
+        "g_gcr_le", "g_gcr_he", "g_sep_le", "g_sep_he",
+        "ep_var_mod", "dropout", "vb_turb", "b_comp_ratio", "cos_theta_b",
+        "fd_sh_barrier", "fd_mc_barrier",
+        "chi", "gamma_cir", "pi_hcs", "hps_gauss", "xi_sheath", "xi_mc",
     )
     if idx_batch is not None:
         return {k: ep_meta[k][idx_batch][:, None] for k in keys}
@@ -2241,8 +2409,14 @@ def _extract_ep_drivers(time_sec_batch, ep_meta, idx_batch=None):
 
 def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_batch=None):
     """Evaluates continuous turbulent differential proton flux j_true(t, E) [cm^-2 s^-1 sr^-1 MeV^-1]
-    coupling GCR Force-Field + scintillations, HCS/HPS, asymmetric reverse-wave CIR/SIR,
-    CME gradual SEP + flux-tube dropouts + turbulent ESP + 2-step Forbush Decrease."""
+    including:
+    - GCR Force-Field + rigidity-dependent scintillations + A>0/A<0 HCS polarity drifts
+    - Asymmetric reverse-wave CIR/SIR protons + convective-diffusive recurrent FD
+    - CME gradual SEP with hard-to-soft Band spectral evolution, Parker velocity dispersion,
+      SEP Reservoir convergence, pitch-angle anisotropy (onset beaming + MC bidirectional)
+      averaged over RML-RAD 60-deg FoV, exact DSA ESP shock spectrum, shock GCR precursor,
+      ForbMod-inspired cumulative magnetic-barrier 2-step FD, convected flux-tube dropouts,
+      and energy-dependent inter-spacecraft spatial correlation (LE plasma vs HE wide coherence)."""
     t_s = np.asarray(time_sec_batch, dtype=float)[:, None]  # (Nt, 1)
     e_mev = np.asarray(e_grid_mev, dtype=float)[None, :]    # (1, Ne)
     nt = t_s.shape[0]
@@ -2266,108 +2440,154 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
     rad_grad = 1.0 + (float(ep_cfg["gcr_radial_grad_pct_au"]) / 100.0) * (r_i - 1.0)
     j_gcr_base = j_gcr_base * max(rad_grad, 0.5)
 
-    # Accumulators: macroscopic GCR modulation (negative = FD) and macroscopic suprathermal/SEP flux
     gcr_macro_mod = np.zeros((nt, ne), dtype=float)
     j_sep_macro = np.zeros((nt, ne), dtype=float)
 
-    # 1b. Quiet-time ambient suprathermal tail (Dayeh et al. 2009; prevents flat low-E quiet baselines)
+    # 1b. Quiet-time ambient suprathermal tail (Dayeh et al. 2009)
     q_amp = max(float(ep_cfg.get("quiet_supra_3mev", 0.004)), 0.0)
     if q_amp > 0.0:
         spec_q = ((e_mev / 3.0) ** (-3.6)) * np.exp(-e_mev / 20.0)
         j_sep_macro += q_amp * ((1.0 / r_i) ** 0.8) * spec_q
 
-    # 2. HCS / HPS crossing signatures (localized GCR modulation + sector asymmetry + HPS suprathermals)
+    # 2. HCS / HPS crossing signatures with Solar Cycle Polarity A>0 / A<0 (Jokipii drift theory)
     if flg["include_hcs"].lower() == "y" and np.isfinite(ep_meta["t_hcs_sec"]):
         t_hcs = float(ep_meta["t_hcs_sec"])
         w_hps = max(float(ep_meta["w_hps_sec"]), 60.0)
         hps_env = drv["hps_gauss"]
         hcs_gcr_env = np.exp(-0.5 * ((t_s - t_hcs) / (2.5 * w_hps)) ** 2)
-        sector_step = 0.5 * (1.0 - drv["pi_hcs"])  # 0 in outward sector -> 1 in inward sector
+        sector_step = 0.5 * (1.0 - drv["pi_hcs"])
 
+        # A > 0: GCR protons drift outward along HCS -> local minimum (-);
+        # A < 0: GCR protons drift inward along HCS -> local maximum (+)
+        pol_str = str(ep_cfg.get("solar_polarity", "A > 0"))
+        pol_sign = 1.0 if (">" in pol_str or "+" in pol_str) else -1.0
         hcs_amp = float(ep_cfg["hcs_gcr_mod_pct"]) / 100.0
-        gcr_macro_mod -= hcs_amp * (hcs_gcr_env + 0.30 * sector_step) * rig_scale
+        gcr_macro_mod += (-pol_sign * hcs_amp * hcs_gcr_env - 0.25 * pol_sign * hcs_amp * sector_step) * rig_scale
 
         amp_hps = float(ep_cfg["hps_supra_amp"])
         if amp_hps > 0.0:
             spec_hps = ((e_mev / 3.0) ** (-3.8)) * np.exp(-e_mev / 15.0)
             j_sep_macro += amp_hps * hps_env * spec_hps
 
-    # 3. CIR / SIR signatures:
-    #    - Recurrent GCR FD driven by Parker convection-diffusion barrier (compression + persistent fast stream)
-    #    - Asymmetric reverse-wave/shock accelerated proton profile peaking in trailing fast wind (Richardson 2004)
+    # 3. CIR / SIR signatures (asymmetric reverse-wave protons + convective-diffusive recurrent FD)
     if flg["include_shock"].lower() == "y" and np.isfinite(ep_meta["t_si_sec"]):
         t_si = float(ep_meta["t_si_sec"])
         w_cir = max(float(ep_meta["w_cir_sec"]), 300.0)
         r_c = max(float(ep_meta.get("r_c_cir", 2.5)), 1.05)
         dt_si = t_s - t_si
 
-        # Recurrent FD: sharp drop across CIR compression + sustained depression in fast wind
         comp_norm = np.clip((drv["gamma_cir"] - 1.0) / max(r_c - 1.0, 0.2), 0.0, 2.0)
         fast_wake = drv["chi"] * np.exp(-np.maximum(dt_si, 0.0) / (65.0 * 3600.0))
         fd_cir_env = 0.45 * comp_norm + 0.55 * fast_wake
         gcr_macro_mod -= (float(ep_cfg["cir_fd_pct"]) / 100.0) * fd_cir_env * rig_scale
 
-        # Asymmetric CIR-accelerated protons: modest forward ramp + dominant reverse peak + slow fast-wind tail
         amp_cir = float(ep_cfg["cir_sep_amp"])
         if amp_cir > 0.0:
-            t_rev = t_si + 2.0 * w_cir  # reverse compression/shock displaced ~12 h behind SI
+            t_rev = t_si + 2.0 * w_cir
             dt_rev = t_s - t_rev
-            # Forward-region ramp ahead of SI
             fwd_part = 0.28 * np.where(
                 dt_si < 0.0,
                 np.exp(np.clip(dt_si / (1.5 * w_cir), -40.0, 0.0)),
                 np.exp(np.clip(-dt_si / (0.8 * w_cir), -40.0, 0.0)),
             )
-            # Dominant reverse-wave peak (asymmetric rise -> slow decay in fast stream)
             rev_part = np.where(
                 dt_rev < 0.0,
                 np.exp(np.clip(dt_rev / (0.85 * w_cir), -40.0, 0.0)),
                 np.exp(np.clip(-dt_rev / (4.5 * w_cir), -40.0, 0.0)),
             )
-            # Subtle SI boundary connectivity dip
             si_dip = 1.0 - 0.18 * np.exp(-0.5 * (dt_si / (0.35 * w_cir)) ** 2)
             cir_prof = (fwd_part + rev_part) * si_dip
             spec_cir = ((e_mev / 3.0) ** (-3.4)) * np.exp(-e_mev / 22.0)
             j_sep_macro += amp_cir * ((1.0 / r_i) ** 0.5) * cir_prof * spec_cir
 
-    # 4. CME signatures: (a) Gradual SEP with velocity dispersion, (b) ESP spike, (c) 2-step FD
+    # 4. CME signatures:
+    #    (a) Gradual SEP (hard-to-soft Band + Parker dispersion + SEP Reservoir + PAD FoV)
+    #    (b) ESP shock spike with exact non-relativistic DSA spectral index & physical E_max
+    #    (c) GCR shock precursor + ForbMod-inspired cumulative magnetic-barrier 2-step FD
+    pad_boresight = str(ep_cfg.get("pad_boresight", "parker_sunward"))
+    use_pad = pad_boresight != "isotropic"
+
     if flg["flux_rope"].lower() == "y" and np.isfinite(ep_meta["t_rel_sec"]):
         t_rel = float(ep_meta["t_rel_sec"])
         l_spiral_au = float(ep_meta["l_spiral_au"])
         w_conn = float(ep_meta["w_conn"])
         dphi_eff_deg = float(ep_meta["dphi_eff_deg"])
 
-        # (a) Gradual SEP event (Reid-Axford diffusive profile + Band spectrum + Parker velocity dispersion)
-        amp_sep10 = float(ep_cfg["cme_sep_amp_10mev"]) * w_conn * ((1.0 / r_i) ** 1.7)
-        if amp_sep10 > 0.0:
+        # (a) Gradual SEP event
+        sep10_base = float(ep_cfg["cme_sep_amp_10mev"])
+        if sep10_base > 0.0:
             tof_sec = (l_spiral_au * AU_TO_KM) / v_p_kms
             t_onset = t_rel + tof_sec
-            tau = t_s - t_onset
+            tau = t_s - t_onset                                      # (Nt, Ne)
+            dt_rel = np.maximum(t_s - t_rel, 0.0)                    # (Nt, 1) global clock since release
+
+            def _reid_axford(tau_arr, tc_arr, td_arr, nu=1.25):
+                tpk = 0.5 * td_arr * (-nu + np.sqrt(nu ** 2 + 4.0 * tc_arr / td_arr))
+                p_mask = tau_arr > 1.0
+                ts = np.where(p_mask, tau_arr, 1.0)
+                l_ra = (
+                    nu * np.log(tpk / ts)
+                    - (tc_arr / ts - tc_arr / tpk)
+                    - (ts / td_arr - tpk / td_arr)
+                )
+                return np.where(p_mask, np.exp(np.clip(l_ra, -80.0, 0.0)), 0.0), p_mask
 
             conn_delay_fac = 1.0 + 0.025 * dphi_eff_deg
-            tau_c = (2.6 * 3600.0) * conn_delay_fac * ((0.15 / np.maximum(beta_rel, 0.04)) ** 0.55)
-            tau_d = (14.0 * 3600.0) * ((10.0 / np.maximum(e_mev, 1.0)) ** 0.22)
-            nu_ra = 1.25
-            tau_pk = 0.5 * tau_d * (-nu_ra + np.sqrt(nu_ra ** 2 + 4.0 * tau_c / tau_d))
+            tau_c_prompt = (2.6 * 3600.0) * conn_delay_fac * ((0.15 / np.maximum(beta_rel, 0.04)) ** 0.55)
+            tau_d_prompt = (14.0 * 3600.0) * ((10.0 / np.maximum(e_mev, 1.0)) ** 0.22)
+            ra_prompt, pos = _reid_axford(tau, tau_c_prompt, tau_d_prompt)
+            prof_prompt = (w_conn * ((1.0 / r_i) ** 1.7)) * ra_prompt
 
-            pos = tau > 1.0
-            tau_safe = np.where(pos, tau, 1.0)
-            log_ra = (
-                nu_ra * np.log(tau_pk / tau_safe)
-                - (tau_c / tau_safe - tau_c / tau_pk)
-                - (tau_safe / tau_d - tau_pk / tau_d)
-            )
-            ra_prof = np.where(pos, np.exp(np.clip(log_ra, -80.0, 0.0)), 0.0)
+            # SEP Reservoir equilibration (Roelof et al. 1992; McKibben et al. 2001):
+            # At late times behind the CME, all nodes converge to a spatially uniform adiabatic decay profile
+            if bool(ep_cfg.get("enable_reservoir", True)):
+                tau_res_eq = max(float(ep_cfg.get("cme_res_eq_h", 18.0)) * 3600.0, 3600.0)
+                f_res = 1.0 - np.exp(-np.maximum(dt_rel - 8.0 * 3600.0, 0.0) / tau_res_eq)
+                tof_1au = (1.15 * AU_TO_KM) / v_p_kms
+                tau_global = t_s - (t_rel + tof_1au)
+                tau_c_ref = (2.6 * 3600.0) * ((0.15 / np.maximum(beta_rel, 0.04)) ** 0.55)
+                tau_d_res = np.full_like(e_mev, 22.0 * 3600.0)
+                ra_res, _ = _reid_axford(tau_global, tau_c_ref, tau_d_res)
+                prof_res = (0.72 * ((1.0 / r_i) ** 0.25)) * ra_res
+                prof_sep = (1.0 - f_res) * prof_prompt + f_res * prof_res
+            else:
+                prof_sep = prof_prompt
 
-            # Harder roll-over energy on better-connected Parker-spiral nodes
-            e0_node = float(ep_cfg["cme_sep_e0_mev"]) * (0.65 + 0.35 * w_conn)
-            s_band = band_spectrum_norm10(
-                e_mev[0],
-                gamma1=ep_cfg["cme_sep_gamma1"],
-                gamma2=ep_cfg["cme_sep_gamma2"],
-                e0_mev=e0_node,
-            )[None, :]
-            j_sep_grad = amp_sep10 * ra_prof * s_band
+            # Hard-to-soft spectral evolution: gamma1 softens and E0(t) decays toward uniform reservoir value
+            tau_hts = 16.0 * 3600.0
+            hts_prog = 1.0 - np.exp(-dt_rel / tau_hts)
+            g1_0 = float(ep_cfg["cme_sep_gamma1"])
+            g2_0 = float(ep_cfg["cme_sep_gamma2"])
+            dg1_hts = max(float(ep_cfg.get("cme_hts_delta_g1", 0.45)), 0.0)
+            g1_t = np.minimum(g1_0 + dg1_hts * hts_prog, max(g2_0 - 0.25, g1_0))
+
+            e0_cfg = float(ep_cfg["cme_sep_e0_mev"])
+            e0_node = e0_cfg * (0.65 + 0.35 * w_conn)
+            e0_res = 0.45 * e0_cfg
+            e0_t = e0_res + (e0_node - e0_res) * np.exp(-dt_rel / tau_hts)
+
+            s_band = band_spectrum_norm10(e_mev, gamma1=g1_t, gamma2=g2_0, e0_mev=e0_t)
+            j_sep_grad = sep10_base * prof_sep * s_band
+
+            # Pitch-Angle Distribution (PAD) anisotropy coupled to B_i(t) & RML-RAD 60-deg FoV
+            if use_pad:
+                kap_on = max(float(ep_cfg.get("pad_kappa_onset", 2.5)), 0.0)
+                tau_iso = max(float(ep_cfg.get("pad_iso_h", 8.0)) * 3600.0, 1800.0)
+                kap_bi = max(float(ep_cfg.get("pad_kappa_mc_bi", 2.0)), 0.0)
+
+                # Onset beaming strongest at prompt arrival on well-connected nodes, decaying to isotropy
+                kap1_te = np.where(
+                    pos,
+                    np.clip(kap_on * w_conn * ((e_mev / 10.0) ** 0.15) * np.exp(-np.maximum(tau, 0.0) / tau_iso), 0.0, 4.5),
+                    0.0,
+                )
+                w_uni = eval_pad_fov_factor(drv["cos_theta_b"], kap1_te, bidirectional=False)
+                if ep_meta["hits_mc"] and kap_bi > 0.0:
+                    w_bi = eval_pad_fov_factor(drv["cos_theta_b"], np.full_like(drv["cos_theta_b"], kap_bi), bidirectional=True)
+                    w_pad = (1.0 - drv["xi_mc"]) * w_uni + drv["xi_mc"] * w_bi
+                else:
+                    w_pad = w_uni
+                j_sep_grad = j_sep_grad * w_pad
 
             # Partial exclusion of low-energy SEPs inside the closed Magnetic Cloud flux rope
             if ep_meta["hits_mc"]:
@@ -2376,7 +2596,7 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
 
             j_sep_macro += j_sep_grad
 
-        # (b) ESP peak at local CME shock + (c) 2-step Forbush Decrease
+        # (b) ESP peak at local CME shock (exact DSA index & physical E_max) + (c) Precursor & ForbMod 2-step FD
         if ep_meta["hits_shock"] and np.isfinite(ep_meta["t_sh_sec"]):
             t_sh = float(ep_meta["t_sh_sec"])
             t_sh_end = float(ep_meta["t_sh_end_sec"])
@@ -2395,42 +2615,40 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
                 )
                 if ep_meta["hits_mc"]:
                     esp_t = esp_t * (1.0 - 0.85 * drv["xi_mc"])
-                gamma_esp = 2.0 + 1.4 / max(cr_i - 1.0, 0.2)
-                spec_esp = ((e_mev / 3.0) ** (-gamma_esp)) * np.exp(-e_mev / 22.0)
+                gamma_dsa = float(ep_meta.get("gamma_dsa_esp", np.clip((cr_i + 2.0) / (2.0 * max(cr_i - 1.0, 0.15)), 1.0, 6.0)))
+                emax_esp = float(ep_meta.get("emax_esp_mev", 20.0))
+                spec_esp = ((e_mev / 3.0) ** (-gamma_dsa)) * np.exp(-e_mev / max(emax_esp, 4.0))
                 j_sep_macro += amp_esp * esp_t * spec_esp
 
-            # Two-step Forbush Decrease (Cane 2000): Step 1 (sheath) + Step 2 (MC)
-            tau_rec = max(float(ep_cfg["cme_fd_rec_h"]) * 3600.0, 3600.0)
-            dt_sh = t_s - t_sh
-            step1_on = 0.5 * (1.0 + np.tanh(dt_sh / max(600.0, 2.0 * w_sh_s)))
-            step1_rec = np.exp(-np.maximum(t_s - t_sh_end, 0.0) / tau_rec)
-            fd_step1 = (float(ep_cfg["cme_fd_sheath_pct"]) / 100.0) * (
-                0.35 * drv["xi_sheath"] + 0.65 * step1_on * step1_rec
-            ) * (0.6 + 0.4 * min(cr_i / 2.0, 1.5))
+            # GCR Shock Precursor (pre-increase from upstream shock reflection)
+            amp_pre = max(float(ep_cfg.get("cme_fd_precursor_pct", 2.0)) / 100.0, 0.0)
+            if amp_pre > 0.0 and cr_i > 1.15:
+                dt_sh = t_s - t_sh
+                tau_pre = 4.5 * 3600.0
+                pre_cut = 0.5 * (1.0 - np.tanh(dt_sh / max(450.0, 1.5 * w_sh_s)))
+                pre_env = np.exp(np.clip(np.minimum(dt_sh, 0.0) / tau_pre, -40.0, 0.0)) * pre_cut
+                sh_str = min((cr_i - 1.0) / 1.2, 1.5)
+                gcr_macro_mod += (amp_pre * sh_str) * pre_env * rig_scale
 
-            fd_step2 = np.zeros_like(t_s)
-            if ep_meta["hits_mc"] and np.isfinite(ep_meta["t_mc_start_sec"]) and np.isfinite(ep_meta["t_mc_end_sec"]):
-                t_le = float(ep_meta["t_mc_start_sec"])
-                t_te = float(ep_meta["t_mc_end_sec"])
-                mc_dur = max(t_te - t_le, 1800.0)
-                fade_mc = max(0.08 * mc_dur, 600.0)
-                mc_on = 0.5 * (1.0 + np.tanh((t_s - t_le) / fade_mc))
-                mc_rec = np.exp(-np.maximum(t_s - t_te, 0.0) / tau_rec)
-                u_mc = np.clip((t_s - t_le) / mc_dur, 0.0, 1.0)
-                core_bell = np.sin(np.pi * u_mc) * ((t_s >= t_le) & (t_s <= t_te))
-                chord_w = float(ep_meta.get("mc_chord_frac", 1.0))
-                fd_step2 = (float(ep_cfg["cme_fd_mc_pct"]) / 100.0) * chord_w * (0.55 * core_bell + 0.45 * mc_on * mc_rec)
-
+            # ForbMod-inspired cumulative magnetic-barrier 2-step Forbush Decrease (driven by actual |B_i|, |V_i|)
+            fd_step1 = (float(ep_cfg["cme_fd_sheath_pct"]) / 100.0) * drv["fd_sh_barrier"]
+            fd_step2 = (float(ep_cfg["cme_fd_mc_pct"]) / 100.0) * drv["fd_mc_barrier"]
             gcr_macro_mod -= (fd_step1 + fd_step2) * rig_scale
 
-    # 5. Apply strictly-positive multifractal log-normal turbulence & local MHD coupling
-    # (a) GCR scintillations: anti-correlated with local turbulent V*|B| + correlated multifractal g_gcr
+    # 5. Apply energy-dependent Cholesky-correlated multifractal turbulence & local MHD coupling
+    #    Low-E (3-25 MeV): plasma-convected (C_ij_LE, lag dr/V); High-E (>100 MeV): broad coherence (C_ij_HE, fast lag)
+    w_he_sep = 0.5 * (1.0 + np.tanh(np.log10(np.maximum(e_mev, 1.0) / 60.0) / 0.35))
+    w_he_gcr = 0.5 * (1.0 + np.tanh(np.log10(np.maximum(rig_gv, 0.05) / 0.80) / 0.35))
+
+    g_gcr_blend = np.sqrt(1.0 - w_he_gcr) * drv["g_gcr_le"] + np.sqrt(w_he_gcr) * drv["g_gcr_he"]
+    g_sep_blend = np.sqrt(1.0 - w_he_sep) * drv["g_sep_le"] + np.sqrt(w_he_sep) * drv["g_sep_he"]
+
+    # (a) GCR scintillations: anti-correlated with local turbulent V*|B| + energy-dependent correlated g_gcr
     sig_gcr_0 = max(float(ep_cfg.get("gcr_scint_pct", 1.2)) / 100.0, 0.0)
     if sig_gcr_0 > 0.0:
         sig_gcr_e = sig_gcr_0 * rig_scint
-        # Scale local sheath/MC variance modestly for GCRs
         gcr_vmod = np.clip(0.5 + 0.5 * drv["ep_var_mod"], 0.5, 1.8)
-        gcr_turb = sig_gcr_e * gcr_vmod * (-0.50 * drv["vb_turb"] + 0.8660254 * drv["g_gcr"])
+        gcr_turb = sig_gcr_e * gcr_vmod * (-0.50 * drv["vb_turb"] + 0.8660254 * g_gcr_blend)
         gcr_turb_fac = np.exp(np.clip(gcr_turb - 0.5 * (sig_gcr_e * gcr_vmod) ** 2, -0.8, 0.8))
     else:
         gcr_turb_fac = 1.0
@@ -2441,10 +2659,8 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
     # (b) SEP / CIR / ESP / quiet-suprathermal multifractal turbulence + local |B| coupling + convected dropouts
     sig_sep_0 = max(float(ep_cfg.get("sep_turb_sigma", 0.28)), 0.0)
     if sig_sep_0 > 0.0:
-        # Energy-dependent spread: stronger at low MeV (small gyroradius), smoother above 100 MeV
         sig_sep_e = sig_sep_0 * ((10.0 / np.maximum(e_mev, 2.0)) ** 0.18) * np.clip(drv["ep_var_mod"], 0.25, 2.2)
-        sep_turb_fac = np.exp(np.clip(sig_sep_e * drv["g_sep"] - 0.5 * (sig_sep_e ** 2), -3.5, 3.5))
-        # Local compressive magnetic mirror coupling (stronger at low E)
+        sep_turb_fac = np.exp(np.clip(sig_sep_e * g_sep_blend - 0.5 * (sig_sep_e ** 2), -3.5, 3.5))
         alpha_b = 0.20 * ((10.0 / np.maximum(e_mev, 2.0)) ** 0.25)
         b_mirror_fac = drv["b_comp_ratio"] ** alpha_b
     else:
@@ -2452,7 +2668,6 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
         b_mirror_fac = 1.0
 
     if bool(ep_cfg.get("enable_dropouts", True)):
-        # Flux-tube dropouts strong for E <= ~25 MeV, vanishing smoothly at high E where r_L > flux-tube scale
         drop_w = 1.0 / (1.0 + (e_mev / 28.0) ** 2)
         drop_fac = 1.0 - drop_w * (1.0 - drv["dropout"])
     else:
@@ -2461,7 +2676,6 @@ def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg, idx_ba
     j_sep = j_sep_macro * sep_turb_fac * b_mirror_fac * drop_fac
     j_tot = np.maximum(j_gcr + j_sep, 1e-12)
     return j_tot, j_gcr
-
 
 def compute_synthetic_ep_summary(time_sec, ep_meta, cfg, batch_size=512):
     """Computes ideal 11-channel RML-RAD proton fluxes, >10/>100 MeV pfu, and GCR modulation for one probe."""
@@ -3556,17 +3770,20 @@ def main():
           Leinweber et al. (2008), *Meas. Sci. Technol.*, 19, 055104; Ness et al. (1971), *J. Geophys. Res.*, 76, 3564.
 
         **Energetic Particle Environment (GCR & SEP) and RML-RAD Transfer Function (REMRED Ltd):**
-        - **Galactic Cosmic Rays (GCR) & Multifractal Scintillations:** Force-Field approximation (Gleeson & Axford, 1968)
-          applied to the Vos & Potgieter (2015) proton Local Interstellar Spectrum with modulation potential $\phi$ [MV],
-          radial gradient $g_r$, and multiplicative log-normal GCR scintillations anti-correlated with local turbulent
-          $V_i(t)|B_i(t)|$ and mixed across spacecraft via the same radial advective Cholesky kernel $C_{ij}$ used for $\mathbf{B}$ and $\mathbf{V}$.
-        - **Transient signatures & Flux-Tube Dropouts:** quiet-time suprathermal proton tail ($3\text{–}16\ \mathrm{MeV}$);
-          rigidity-dependent GCR modulation ($\propto P^{-0.8}$) and bursty HPS suprathermals across HCS/HPS crossings;
-          asymmetric reverse-wave CIR-accelerated protons peaking behind the Stream Interface with a Parker convective-diffusive
-          recurrent Forbush Decrease; and for CMEs, a gradual SEP event with East-West Parker-spiral footpoint connectivity
-          (Lario et al., 2013), velocity dispersion, Reid-Axford diffusive transport, Band spectrum (Band et al., 1993),
-          convected intermittent flux-tube dropouts (Mazur et al., 2000), a turbulent ESP shock peak (amplified in the sheath
-          with $\lambda^2_{\mathrm{sheath}}$ and quenched in the MC with $\eta_{\mathrm{quench}}$), and a two-step Forbush Decrease (Cane, 2000).
+        - **GCR, Solar Polarity Drifts & Dual-Scale Spatial Coherence:** Force-Field approximation (Gleeson & Axford, 1968)
+          applied to the Vos & Potgieter (2015) proton LIS with modulation potential $\phi$ [MV], radial gradient $g_r$,
+          Jokipii solar magnetic polarity ($A>0$ depression vs $A<0$ drift enhancement at HCS crossings), and energy-dependent
+          inter-spacecraft correlation blending plasma-convected low-energy fluctuations ($C_{ij}$, $\lambda_\perp=0.015\ \mathrm{au}$,
+          lag $\Delta r/V$) with broadly coherent high-energy fluctuations ($C_{ij}^{\mathrm{HE}}$, $\lambda_{\perp,\mathrm{HE}}=0.25\ \mathrm{au}$,
+          ballistic Parker-spiral lag).
+        - **Transient Signatures, PAD/FoV, Reservoir, DSA & ForbMod FD:** quiet-time suprathermal proton tail ($3\text{–}16\ \mathrm{MeV}$);
+          asymmetric reverse-wave CIR protons peaking behind the Stream Interface; and for CMEs, a gradual SEP event with
+          East-West Parker-spiral connectivity (Lario et al., 2013), hard-to-soft Band spectral evolution ($\gamma_1(t), E_0(t)$),
+          late-phase **SEP Reservoir** convergence across all nodes (Roelof et al., 1992), pitch-angle anisotropy (onset beaming +
+          bidirectional counter-streaming inside closed MCs) integrated over the $60^\circ$ RML-RAD FoV cone along $\mathbf{B}_i(t)$,
+          convected flux-tube dropouts (Mazur et al., 2000), an ESP shock peak with exact non-relativistic DSA spectral index
+          $\gamma_{\mathrm{DSA}} = (r_c+2)/[2(r_c-1)]$ and physical $E_{\max}(V_{\mathrm{sh}}, B_0)$, an upstream GCR shock precursor,
+          and a ForbMod-inspired cumulative magnetic-barrier two-step Forbush Decrease driven directly by the simulated $|\mathbf{B}_i(t)|$ and $|\mathbf{V}_i(t)|$.
         - **RML-RAD silicon telescope response (PRO2021-RR-PQA-DS-2001):** 11 quasi-logarithmic proton channels
           (10 differential bins from $3$ to $500\ \mathrm{MeV}$ plus 1 integral channel $>500\ \mathrm{MeV}$,
           $60^\circ$ half-angle FoV, $\pi\ \mathrm{sr}$ solid angle, $0\text{–}50{,}000\ \mathrm{cps}$ with $<10\%$
@@ -3702,13 +3919,56 @@ def main():
         )
         hcs_si_offset_h = st.number_input(r"HCS offset ahead of SI $\Delta t_{\mathrm{offset}}$ [$\mathrm{h}$]", value=6.0, min_value=0.0)
     with st.sidebar.expander("Energetic Particles (GCR & SEP)", expanded=False):
-        st.markdown("**Galactic Cosmic Rays (GCR) & Ambient Turbulence**")
+        st.markdown("**GCR, Solar Cycle Polarity & Dual-Scale Turbulence**")
         gcr_phi_mv = st.slider(r"Solar modulation potential $\phi$ [$\mathrm{MV}$]", 300.0, 1200.0, 600.0, step=50.0)
+        solar_polarity = st.radio(
+            r"Solar magnetic polarity (HCS drift sign)",
+            ["A > 0", "A < 0"],
+            index=0,
+            horizontal=True,
+            help="A > 0: GCR depression at HCS; A < 0: inward drift enhancement at HCS (Jokipii).",
+        )
         gcr_rad_grad = st.number_input(r"GCR radial gradient [$\mathrm{\%/au}$]", value=3.0, min_value=0.0, max_value=15.0, step=0.5)
         gcr_scint_pct = st.slider(r"GCR scintillation RMS at $1\ \mathrm{GV}$ [%]", 0.0, 5.0, 1.2, step=0.2)
         quiet_supra_3mev = st.number_input(r"Quiet suprathermal tail at $3\ \mathrm{MeV}$", value=0.004, min_value=0.0, format="%.4f", step=0.001)
         sep_turb_sigma = st.slider(r"SEP multifractal spread $\sigma_{\ln j}$ (at $10\ \mathrm{MeV}$)", 0.0, 0.80, 0.28, step=0.02)
+        ep_he_lambda_perp_au = st.number_input(
+            r"High-E ($>100\ \mathrm{MeV}$) correlation length $\lambda_{\perp,\mathrm{HE}}$ [$\mathrm{au}$]",
+            value=0.25, min_value=0.02, max_value=2.0, step=0.05, format="%.2f",
+        )
         enable_dropouts = st.checkbox("Enable convected flux-tube dropouts", value=True)
+
+        st.markdown("**Pitch-Angle Anisotropy (PAD) & $60^\circ$ FoV Pointing**")
+        pad_label = st.selectbox(
+            "RML-RAD FoV boresight pointing",
+            [
+                "Sunward Parker spiral (45 deg W)",
+                "Sun-pointing (radial -x)",
+                "Anti-sunward (+x)",
+                "Isotropic (PAD disabled)",
+            ],
+            index=0,
+        )
+        pad_map = {
+            "Sunward Parker spiral (45 deg W)": "parker_sunward",
+            "Sun-pointing (radial -x)": "radial_sunward",
+            "Anti-sunward (+x)": "anti_sunward",
+            "Isotropic (PAD disabled)": "isotropic",
+        }
+        pad_boresight = pad_map[pad_label]
+        pad_kappa_onset = st.slider(
+            r"Onset beaming anisotropy $\kappa_1$", 0.0, 4.0, 2.5, step=0.25,
+            disabled=(pad_boresight == "isotropic"),
+        )
+        pad_iso_h = st.number_input(
+            r"PAD isotropization timescale $\tau_{\mathrm{iso}}$ [$\mathrm{h}$]",
+            value=8.0, min_value=1.0, max_value=48.0, step=1.0,
+            disabled=(pad_boresight == "isotropic"),
+        )
+        pad_kappa_mc_bi = st.slider(
+            r"MC bidirectional beaming $\kappa_{\mathrm{bi}}$", 0.0, 4.0, 2.0, step=0.25,
+            disabled=(pad_boresight == "isotropic"),
+        )
 
         st.markdown("**HCS/HPS & CIR particle signatures**")
         hcs_gcr_mod_pct = st.slider(r"HCS GCR modulation at $1\ \mathrm{GV}$ [%]", 0.0, 10.0, 3.0, step=0.5)
@@ -3716,18 +3976,26 @@ def main():
         cir_fd_pct = st.slider(r"CIR recurrent Forbush Decrease at $1\ \mathrm{GV}$ [%]", 0.0, 15.0, 5.0, step=0.5)
         cir_sep_amp = st.number_input(r"CIR/SIR proton peak at $3\ \mathrm{MeV}$", value=1.5, min_value=0.0, step=0.5)
 
-        st.markdown("**CME gradual SEP, ESP shock peak & 2-step FD**")
+        st.markdown("**CME SEP, Reservoir, Hard-to-Soft, DSA ESP & ForbMod FD**")
         cme_sep_amp_10mev = st.number_input(
             r"SEP peak flux at $10\ \mathrm{MeV}$ [$\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}$]",
             value=150.0, min_value=0.0, format="%.2f",
         )
-        cme_sep_gamma1 = st.slider(r"Band low-E spectral index $\gamma_1$", 0.5, 3.0, 1.5, step=0.1)
-        cme_sep_gamma2 = st.slider(r"Band high-E spectral index $\gamma_2$", 2.0, 6.0, 3.8, step=0.1)
-        cme_sep_e0_mev = st.number_input(r"Band break energy $E_0$ [$\mathrm{MeV}$]", value=35.0, min_value=5.0, max_value=200.0, step=5.0)
+        cme_sep_gamma1 = st.slider(r"Initial Band low-E index $\gamma_{1,0}$", 0.5, 3.0, 1.5, step=0.1)
+        cme_sep_gamma2 = st.slider(r"Band high-E index $\gamma_2$", 2.0, 6.0, 3.8, step=0.1)
+        cme_sep_e0_mev = st.number_input(r"Initial Band break energy $E_0$ [$\mathrm{MeV}$]", value=35.0, min_value=5.0, max_value=200.0, step=5.0)
+        cme_hts_delta_g1 = st.slider(r"Hard-to-soft index softening $\Delta\gamma_1$", 0.0, 1.5, 0.45, step=0.05)
         cme_sep_conn_sigma = st.slider(r"Magnetic connection width $\sigma_{\mathrm{conn}}$ [$\mathrm{deg}$]", 10.0, 90.0, 35.0, step=5.0)
-        cme_esp_amp_3mev = st.number_input(r"ESP shock peak at $3\ \mathrm{MeV}$", value=600.0, min_value=0.0, format="%.1f")
-        cme_fd_sheath_pct = st.slider(r"FD Step 1 (sheath) at $1\ \mathrm{GV}$ [%]", 0.0, 20.0, 5.0, step=0.5)
-        cme_fd_mc_pct = st.slider(r"FD Step 2 (MC) at $1\ \mathrm{GV}$ [%]", 0.0, 25.0, 8.0, step=0.5)
+        enable_reservoir = st.checkbox("Enable late-phase SEP Reservoir convergence", value=True)
+        cme_res_eq_h = st.number_input(
+            r"Reservoir equilibration timescale $\tau_{\mathrm{res}}$ [$\mathrm{h}$]",
+            value=18.0, min_value=4.0, max_value=72.0, step=2.0,
+            disabled=not enable_reservoir,
+        )
+        cme_esp_amp_3mev = st.number_input(r"ESP shock peak at $3\ \mathrm{MeV}$ (exact DSA)", value=600.0, min_value=0.0, format="%.1f")
+        cme_fd_precursor_pct = st.slider(r"GCR shock precursor at $1\ \mathrm{GV}$ [%]", 0.0, 6.0, 2.0, step=0.5)
+        cme_fd_sheath_pct = st.slider(r"FD Step 1 (sheath barrier) at $1\ \mathrm{GV}$ [%]", 0.0, 20.0, 5.0, step=0.5)
+        cme_fd_mc_pct = st.slider(r"FD Step 2 (MC barrier) at $1\ \mathrm{GV}$ [%]", 0.0, 25.0, 8.0, step=0.5)
         cme_fd_rec_h = st.number_input(r"FD recovery timescale [$\mathrm{h}$]", value=24.0, min_value=4.0, max_value=120.0, step=4.0)
 
     cfg = default_config(r_probes=r_probes, lon_probes=lon_probes)
@@ -3810,9 +4078,15 @@ def main():
         "gcr_phi_mv": gcr_phi_mv,
         "gcr_radial_grad_pct_au": gcr_rad_grad,
         "gcr_scint_pct": gcr_scint_pct,
+        "solar_polarity": solar_polarity,
         "quiet_supra_3mev": quiet_supra_3mev,
         "sep_turb_sigma": sep_turb_sigma,
+        "ep_he_lambda_perp_au": ep_he_lambda_perp_au,
         "enable_dropouts": enable_dropouts,
+        "pad_boresight": pad_boresight,
+        "pad_kappa_onset": pad_kappa_onset,
+        "pad_iso_h": pad_iso_h,
+        "pad_kappa_mc_bi": pad_kappa_mc_bi,
         "hcs_gcr_mod_pct": hcs_gcr_mod_pct,
         "hps_supra_amp": hps_supra_amp,
         "cir_fd_pct": cir_fd_pct,
@@ -3821,8 +4095,12 @@ def main():
         "cme_sep_gamma1": cme_sep_gamma1,
         "cme_sep_gamma2": cme_sep_gamma2,
         "cme_sep_e0_mev": cme_sep_e0_mev,
+        "cme_hts_delta_g1": cme_hts_delta_g1,
         "cme_sep_conn_sigma_deg": cme_sep_conn_sigma,
+        "enable_reservoir": enable_reservoir,
+        "cme_res_eq_h": cme_res_eq_h,
         "cme_esp_amp_3mev": cme_esp_amp_3mev,
+        "cme_fd_precursor_pct": cme_fd_precursor_pct,
         "cme_fd_sheath_pct": cme_fd_sheath_pct,
         "cme_fd_mc_pct": cme_fd_mc_pct,
         "cme_fd_rec_h": cme_fd_rec_h,
@@ -4145,7 +4423,12 @@ def main():
                     with ec4:
                         st.metric("Parker spiral length", f"{ep_m['l_spiral_au']:.2f} au")
                         if run_cfg["flags"]["flux_rope"].lower() == "y":
-                            st.caption(f"CME connection weight: {ep_m['w_conn']:.2f}")
+                            dsa_txt = (
+                                rf" | $\gamma_{{\mathrm{{DSA}}}}={ep_m['gamma_dsa_esp']:.2f}$, $E_{{\max}}={ep_m['emax_esp_mev']:.0f}$ MeV"
+                                if ep_m["hits_shock"] and np.isfinite(ep_m["gamma_dsa_esp"])
+                                else " | No shock hit"
+                            )
+                            st.caption(rf"Conn. $w={ep_m['w_conn']:.2f}$" + dsa_txt)
 
                     fig_ep_mc = plot_rml_multichannel_overview(
                         time_h, sim_data["sep_flux_ch"][p_idx], j_meas_ch=None,
@@ -4198,6 +4481,22 @@ def main():
                     plt.tight_layout()
                     st.pyplot(fig_ep_diag)
                     plt.close(fig_ep_diag)
+
+                    if run_cfg["energetic"].get("pad_boresight", "parker_sunward") != "isotropic":
+                        theta_b_deg = np.degrees(np.arccos(np.clip(ep_m["cos_theta_b"], -1.0, 1.0)))
+                        fig_pad_ang, ax_pa = plt.subplots(figsize=(10.5, 2.8))
+                        plot_timeseries(
+                            ax_pa, time_h, theta_b_deg,
+                            rf"Node {p_idx+1}: Angle $\theta_B(t)$ between RML-RAD FoV Boresight and Sunward Local $\mathbf{{B}}_i(t)$",
+                            r"$\theta_B\,\,[\mathrm{deg}]$", show_zero=False,
+                            cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                        )
+                        ax_pa.axhline(60.0, color="tab:orange", linestyle="--", linewidth=1.0, label=r"$60^\circ$ FoV half-angle")
+                        ax_pa.set_ylim(0.0, 180.0)
+                        ax_pa.legend(loc="upper right", fontsize="x-small")
+                        plt.tight_layout()
+                        st.pyplot(fig_pad_ang)
+                        plt.close(fig_pad_ang)
 
             st.markdown("---")
             st.markdown("### Export data")
