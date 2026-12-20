@@ -14,6 +14,24 @@ M_P = 1.67262192369e-27            # Proton mass [kg]
 Q_E = 1.602176634e-19              # Elementary charge [C = J eV^-1]
 AU_TO_KM = 1.495978707e8           # Astronomical unit [km]
 OMEGA_SUN_SYN = 2.665e-6           # Synodic solar rotation rate [rad s^-1]
+C_LIGHT_KMS = 2.99792458e5         # Speed of light [km s^-1]
+E_REST_P_MEV = 938.27208816        # Proton rest energy [MeV]
+
+# RML-RAD (REMRED Ltd, PRO2021-RR-PQA-DS-2001) 11 proton channels:
+# (label, E_min [MeV], E_max [MeV], SAPPHIRE 1-in-10-yr max omni flux [cm^-2 s^-1 MeV^-1 or cm^-2 s^-1], is_integral)
+RML_PROTON_CHANNELS = [
+    ("P1: 3-6 MeV",      3.0,   6.0,    2.0e5, False),
+    ("P2: 6-10 MeV",     6.0,   10.0,   5.0e4, False),
+    ("P3: 10-16 MeV",    10.0,  16.0,   2.0e4, False),
+    ("P4: 16-25 MeV",    16.0,  25.0,   4.0e3, False),
+    ("P5: 25-40 MeV",    25.0,  40.0,   7.0e2, False),
+    ("P6: 40-63 MeV",    40.0,  63.0,   6.0e2, False),
+    ("P7: 63-100 MeV",   63.0,  100.0,  1.0e2, False),
+    ("P8: 100-160 MeV",  100.0, 160.0,  2.0e1, False),
+    ("P9: 160-250 MeV",  160.0, 250.0,  5.0e0, False),
+    ("P10: 250-500 MeV", 250.0, 500.0,  6.0e-1, False),
+    ("P11: >500 MeV",    500.0, np.inf, 5.0e-1, True),
+]
 
 # Unit conversion factors: B [nT] / sqrt(n [cm^-3]) -> v_A [km s^-1], and proton beta
 ALFVEN_CONV = 1e-12 / np.sqrt(MU_0 * M_P * 1e6)
@@ -484,6 +502,23 @@ def default_config(r_probes=None, lon_probes=None, lat_probes=None):
             "hps_temp_dip": 0.5,
             "hcs_si_offset_h": 6.0,
         },
+        "energetic": {
+            "gcr_phi_mv": 600.0,
+            "gcr_radial_grad_pct_au": 3.0,
+            "hcs_gcr_mod_pct": 3.0,
+            "hps_supra_amp": 0.15,
+            "cir_fd_pct": 5.0,
+            "cir_sep_amp": 1.5,
+            "cme_sep_amp_10mev": 150.0,
+            "cme_sep_gamma1": 1.5,
+            "cme_sep_gamma2": 3.8,
+            "cme_sep_e0_mev": 35.0,
+            "cme_sep_conn_sigma_deg": 35.0,
+            "cme_esp_amp_3mev": 600.0,
+            "cme_fd_sheath_pct": 5.0,
+            "cme_fd_mc_pct": 8.0,
+            "cme_fd_rec_h": 24.0,
+        },
     }
 
 # =============================
@@ -659,6 +694,7 @@ def run_simulation(cfg):
 
     keys_list = [
         "cme_mask", "stationary_mask", "cme_bounds", "hcs_time", "sheath_bounds",
+        "sep_flux_ch", "sep_pfu10", "sep_pfu100", "ep_meta",
         "bx", "by", "bz", "b", "vx", "vy", "vz", "v", "n_density", "t_temperature",
         "n_macro", "t_macro", "p_tot_macro", "psd_freqs", "comp_freqs",
         "psd_com_b", "psd_dir_b", "psd_dir_v", "psd_rho", "psd_t", "mag_comp",
@@ -681,6 +717,19 @@ def run_simulation(cfg):
         cme_bounds_h_i = (np.nan, np.nan)
         sheath_bounds_h_i = (np.nan, np.nan)
         hcs_time_h_i = np.nan
+        ep_t_si_sec = np.nan
+        ep_w_cir_sec = float(cfg["cir_shock"]["cir_comp_width_pts"]) * dt
+        ep_t_hcs_sec = np.nan
+        ep_w_hps_sec = float(cfg["hcs"]["hps_width_pts"]) * dt
+        ep_hits_shock = False
+        ep_hits_mc = False
+        ep_t_sh_sec = np.nan
+        ep_t_sh_end_sec = np.nan
+        ep_t_mc_start_sec = np.nan
+        ep_t_mc_end_sec = np.nan
+        ep_cr_shock = 1.2
+        ep_w_sh_sec = float(cfg["cme"]["shock_cme_width_pts"]) * dt
+        ep_mc_chord_frac = 1.0
 
         t_ref_sec_i = time_sec - delta_t_corot_sec[i]
 
@@ -724,6 +773,7 @@ def run_simulation(cfg):
             w_cir_sec = float(cfg["cir_shock"]["cir_comp_width_pts"]) * dt
             sech2_cir = 1.0 / (np.cosh((t_ref_sec_i - t_si_ref_sec) / w_cir_sec) ** 2)
             gamma_cir_i = 1.0 + (r_c - 1.0) * sech2_cir
+            ep_t_si_sec = float(t_si_ref_sec + delta_t_corot_sec[i])
 
             n_profile_i = n_profile_i * gamma_cir_i
             t_profile_i = t_profile_i * gamma_cir_i
@@ -757,6 +807,7 @@ def run_simulation(cfg):
             )
 
             zero_x = np.where(np.diff(np.sign(pi_hcs_i)))[0]
+            ep_t_hcs_sec = float(t_hcs_ref_sec + delta_t_corot_sec[i])
             if len(zero_x) > 0:
                 hcs_time_h_i = float(time_hours[zero_x[0]])
 
@@ -940,6 +991,15 @@ def run_simulation(cfg):
                 )
                 xi_sheath = np.clip(xi_sheath, 0.0, 1.0)
                 sheath_bounds_h_i = (shock_time_sec_i / 3600.0, sheath_end_sec_i / 3600.0)
+                ep_hits_shock = True
+                ep_hits_mc = bool(hits_mc and half_dur_sec_i > 2.0 * dt)
+                ep_t_sh_sec = float(shock_time_sec_i)
+                ep_t_sh_end_sec = float(sheath_end_sec_i)
+                ep_t_mc_start_sec = float(cme_start_sec_i) if ep_hits_mc else np.nan
+                ep_t_mc_end_sec = float(cme_end_sec_i) if ep_hits_mc else np.nan
+                ep_cr_shock = float(cr_shock_i)
+                ep_w_sh_sec = float(w_sh_sec)
+                ep_mc_chord_frac = float(chord_half_au / max(r_mc_i_au, 1e-6)) if ep_hits_mc else 0.0
 
                 if hits_mc and half_dur_sec_i > 2.0 * dt:
                     fade_mc_sec = max(6.0 * dt, 0.06 * 2.0 * half_dur_sec_i)
@@ -1157,12 +1217,59 @@ def run_simulation(cfg):
         out_lists["y_ref_rho_1"].append(y_ref_rho_1_i)
         out_lists["y_ref_t_53"].append(y_ref_t_53_i)
         out_lists["y_ref_t_1"].append(y_ref_t_1_i)
+        # Synthetic energetic proton environment (GCR + HCS/HPS + CIR + CME SEP/ESP/FD)
+        v_sw_mean_i = float(np.mean(v_sw_i))
+        l_spiral_i = parker_spiral_length_au(r_i, v_sw_mean_i, omega_sun=omega_sun)
+        if has_cme:
+            cme_cfg_ep = cfg["cme"]
+            # Magnetic footpoint longitude along Parker spiral relative to CME source
+            phi_fp_deg_i = float(lon_wrapped[i] + np.degrees((omega_sun * r_i * AU_TO_KM) / max(v_sw_mean_i, 100.0)))
+            phi_src_deg = float(cme_cfg_ep["phi_cme_deg"] + np.degrees((omega_sun * AU_TO_KM) / max(v_avg_ref, 100.0)))
+            dphi_raw = abs(((phi_fp_deg_i - phi_src_deg + 180.0) % 360.0) - 180.0)
+            dphi_eff_i = max(0.0, dphi_raw - 0.5 * float(cme_cfg_ep["half_width_cme_deg"]))
+            sig_conn = max(float(cfg["energetic"]["cme_sep_conn_sigma_deg"]), 5.0)
+            w_conn_i = float(np.exp(-0.5 * (dphi_eff_i / sig_conn) ** 2))
+            # Solar release time preceding 1 au CME arrival (kept safely inside simulation window)
+            t_sh_1au_est = t_center_1au_sec - 0.5 * cme_cfg_ep["fr_dur_max_h"] * 3600.0 - cme_cfg_ep["gap_shock_cme_hours"] * 3600.0
+            t_transit_est = min(0.32 * (n_points * dt), (0.85 * AU_TO_KM) / max(v0_cme, 400.0))
+            t_rel_sec_i = float(max(0.08 * (n_points * dt), t_sh_1au_est - t_transit_est))
+        else:
+            dphi_eff_i, w_conn_i, t_rel_sec_i = 0.0, 0.0, np.nan
+
+        ep_meta_i = {
+            "r_au": r_i,
+            "lon_deg": float(lon_wrapped[i]),
+            "v_sw_mean_kms": v_sw_mean_i,
+            "l_spiral_au": l_spiral_i,
+            "t_si_sec": ep_t_si_sec,
+            "w_cir_sec": ep_w_cir_sec,
+            "t_hcs_sec": ep_t_hcs_sec,
+            "w_hps_sec": ep_w_hps_sec,
+            "t_rel_sec": t_rel_sec_i,
+            "w_conn": w_conn_i,
+            "dphi_eff_deg": dphi_eff_i,
+            "hits_shock": ep_hits_shock,
+            "hits_mc": ep_hits_mc,
+            "t_sh_sec": ep_t_sh_sec,
+            "t_sh_end_sec": ep_t_sh_end_sec,
+            "t_mc_start_sec": ep_t_mc_start_sec,
+            "t_mc_end_sec": ep_t_mc_end_sec,
+            "cr_shock_i": ep_cr_shock,
+            "w_sh_sec": ep_w_sh_sec,
+            "mc_chord_frac": ep_mc_chord_frac,
+        }
+        sep_flux_ch_i, sep_pfu10_i, sep_pfu100_i = compute_synthetic_ep_summary(time_sec, ep_meta_i, cfg)
+
+        out_lists["sep_flux_ch"].append(sep_flux_ch_i)
+        out_lists["sep_pfu10"].append(sep_pfu10_i)
+        out_lists["sep_pfu100"].append(sep_pfu100_i)
+        out_lists["ep_meta"].append(ep_meta_i)
         out_lists["metrics"].append(metrics_i)
 
     ragged_keys = {
         "psd_freqs", "comp_freqs", "psd_com_b", "psd_dir_b", "psd_dir_v", "psd_rho", "psd_t",
         "mag_comp", "y_ref_b_53", "y_ref_b_1", "y_ref_v_53", "y_ref_v_1",
-        "y_ref_rho_53", "y_ref_rho_1", "y_ref_t_53", "y_ref_t_1", "metrics",
+        "y_ref_rho_53", "y_ref_rho_1", "y_ref_t_53", "y_ref_t_1", "ep_meta", "metrics",
     }
     sim_data = {
         k: (out_lists[k] if k in ragged_keys else np.array(out_lists[k]))
@@ -1976,6 +2083,596 @@ def run_mag_timeseries(bx, by, bz, dt, mag_cfg, stationary_mask=None):
         "grad_info": grad_info,
     }
 
+
+# ================================================================
+# == 4B. ENERGETIC PARTICLES (GCR / SEP) & RML-RAD ENGINE       ==
+# ================================================================
+
+def _trapz(y, x, axis=-1):
+    """NumPy 1.x / 2.x compatible trapezoidal integration."""
+    if hasattr(np, "trapezoid"):
+        return np.trapezoid(y, x, axis=axis)
+    return np.trapz(y, x, axis=axis)
+
+
+def gcr_proton_lis(e_mev):
+    """Proton Local Interstellar Spectrum (Vos & Potgieter, 2015) [cm^-2 s^-1 sr^-1 MeV^-1]."""
+    t_gev = np.maximum(np.asarray(e_mev, dtype=float) * 1e-3, 1e-6)
+    er_gev = E_REST_P_MEV * 1e-3
+    gamma = 1.0 + t_gev / er_gev
+    beta2 = np.maximum(1.0 - 1.0 / (gamma ** 2), 1e-12)
+    j_m2_gev = 2.7e3 * (t_gev ** 1.12 / beta2) * ((t_gev + 0.67) / 1.67) ** (-3.93)
+    return j_m2_gev * 1e-7
+
+
+def gcr_proton_force_field(e_mev, phi_mv=600.0):
+    """Force-field modulated GCR proton flux (Gleeson & Axford, 1968) [cm^-2 s^-1 sr^-1 MeV^-1]."""
+    e = np.maximum(np.asarray(e_mev, dtype=float), 1e-3)
+    phi = max(float(phi_mv), 0.0)
+    e_lis = e + phi
+    j_lis = gcr_proton_lis(e_lis)
+    factor = (e * (e + 2.0 * E_REST_P_MEV)) / (e_lis * (e_lis + 2.0 * E_REST_P_MEV))
+    return j_lis * factor
+
+
+def parker_spiral_length_au(r_au, v_sw_kms, omega_sun=OMEGA_SUN_SYN):
+    """Exact arc length [au] along an equatorial Parker spiral from the Sun to radius r_au."""
+    a = (float(omega_sun) * AU_TO_KM) / max(float(v_sw_kms), 100.0)
+    r = max(float(r_au), 0.01)
+    ar = a * r
+    return 0.5 * (r * np.sqrt(1.0 + ar ** 2) + np.arcsinh(ar) / max(a, 1e-12))
+
+
+def band_spectrum_norm10(e_mev, gamma1=1.5, gamma2=3.8, e0_mev=35.0):
+    """Double power-law Band function (Band et al., 1993; Mewaldt et al., 2012), normalized to 1 at 10 MeV."""
+    e = np.maximum(np.asarray(e_mev, dtype=float), 1e-3)
+    g1 = float(gamma1)
+    g2 = max(float(gamma2), g1 + 0.15)
+    e0 = max(float(e0_mev), 2.0)
+    eb = (g2 - g1) * e0
+
+    def _raw(x):
+        low = (x / 10.0) ** (-g1) * np.exp(-x / e0)
+        high = ((eb / 10.0) ** (g2 - g1)) * np.exp(g1 - g2) * ((x / 10.0) ** (-g2))
+        return np.where(x <= eb, low, high)
+
+    norm_val = float(_raw(np.array([10.0]))[0])
+    return _raw(e) / max(norm_val, 1e-30)
+
+
+def evaluate_sep_gcr_flux_batch(time_sec_batch, e_grid_mev, ep_meta, cfg):
+    """Evaluates continuous differential proton flux j_true(t, E) [cm^-2 s^-1 sr^-1 MeV^-1]
+    coupling GCR Force-Field modulation, HCS/HPS, CIR, and CME (gradual SEP + ESP + 2-step FD)."""
+    t_s = np.asarray(time_sec_batch, dtype=float)[:, None]  # (Nt, 1)
+    e_mev = np.asarray(e_grid_mev, dtype=float)[None, :]    # (1, Ne)
+    nt = t_s.shape[0]
+    ne = e_mev.shape[1]
+
+    ep_cfg = cfg["energetic"]
+    flg = cfg["flags"]
+    r_i = float(ep_meta["r_au"])
+
+    # Rigidity P [GV] and relativistic speed beta = v/c
+    rig_gv = np.sqrt(e_mev ** 2 + 2.0 * e_mev * E_REST_P_MEV) * 1e-3
+    rig_scale = np.maximum(rig_gv, 0.35) ** (-0.8)  # 1.0 at 1 GV, softer at high rigidity
+    gamma_rel = 1.0 + e_mev / E_REST_P_MEV
+    beta_rel = np.sqrt(np.maximum(1.0 - 1.0 / (gamma_rel ** 2), 1e-10))
+    v_p_kms = C_LIGHT_KMS * beta_rel
+
+    # 1. Baseline GCR Force-Field spectrum + heliocentric radial gradient
+    j_gcr_base = gcr_proton_force_field(e_mev[0], phi_mv=ep_cfg["gcr_phi_mv"])[None, :]
+    rad_grad = 1.0 + (float(ep_cfg["gcr_radial_grad_pct_au"]) / 100.0) * (r_i - 1.0)
+    j_gcr_base = j_gcr_base * max(rad_grad, 0.5)
+
+    # Fractional GCR modulation accumulator (negative = depression)
+    gcr_mod = np.zeros((nt, ne), dtype=float)
+    j_sep_add = np.zeros((nt, ne), dtype=float)
+
+    # 2. HCS / HPS crossing signatures
+    if flg["include_hcs"].lower() == "y" and np.isfinite(ep_meta["t_hcs_sec"]):
+        t_hcs = float(ep_meta["t_hcs_sec"])
+        w_hps = max(float(ep_meta["w_hps_sec"]), 60.0)
+        hps_env = np.exp(-0.5 * ((t_s - t_hcs) / w_hps) ** 2)
+        hcs_gcr_env = np.exp(-0.5 * ((t_s - t_hcs) / (2.5 * w_hps)) ** 2)
+
+        gcr_mod -= (float(ep_cfg["hcs_gcr_mod_pct"]) / 100.0) * hcs_gcr_env * rig_scale
+
+        # Soft suprathermal / trapped proton enhancement in HPS (dominates 3-16 MeV)
+        amp_hps = float(ep_cfg["hps_supra_amp"])
+        if amp_hps > 0.0:
+            spec_hps = ((e_mev / 3.0) ** (-3.8)) * np.exp(-e_mev / 15.0)
+            j_sep_add += amp_hps * hps_env * spec_hps
+
+    # 3. CIR / SIR signatures (recurrent Forbush decrease + CIR-accelerated protons)
+    if flg["include_shock"].lower() == "y" and np.isfinite(ep_meta["t_si_sec"]):
+        t_si = float(ep_meta["t_si_sec"])
+        w_cir = max(float(ep_meta["w_cir_sec"]), 300.0)
+        # Asymmetric CIR recurrent FD: drops across SI compression, recovers slowly in fast stream
+        dt_si = t_s - t_si
+        step_si = 0.5 * (1.0 + np.tanh(dt_si / (0.8 * w_cir)))
+        rec_cir = np.exp(-np.maximum(dt_si, 0.0) / (30.0 * 3600.0))
+        fd_cir_env = step_si * rec_cir
+        gcr_mod -= (float(ep_cfg["cir_fd_pct"]) / 100.0) * fd_cir_env * rig_scale
+
+        # CIR-accelerated soft protons around stream interface (3-25 MeV)
+        amp_cir = float(ep_cfg["cir_sep_amp"])
+        if amp_cir > 0.0:
+            sech2_cir = 1.0 / (np.cosh(dt_si / (1.5 * w_cir)) ** 2)
+            spec_cir = ((e_mev / 3.0) ** (-3.5)) * np.exp(-e_mev / 25.0)
+            j_sep_add += amp_cir * ((1.0 / r_i) ** 0.5) * sech2_cir * spec_cir
+
+    # 4. CME signatures: (a) Gradual SEP with velocity dispersion, (b) ESP spike, (c) 2-step Forbush Decrease
+    if flg["flux_rope"].lower() == "y" and np.isfinite(ep_meta["t_rel_sec"]):
+        t_rel = float(ep_meta["t_rel_sec"])
+        l_spiral_au = float(ep_meta["l_spiral_au"])
+        w_conn = float(ep_meta["w_conn"])
+        dphi_eff_deg = float(ep_meta["dphi_eff_deg"])
+
+        # (a) Gradual SEP event (Reid-Axford diffusive profile + Band spectrum + Parker velocity dispersion)
+        amp_sep10 = float(ep_cfg["cme_sep_amp_10mev"]) * w_conn * ((1.0 / r_i) ** 1.7)
+        if amp_sep10 > 0.0:
+            tof_sec = (l_spiral_au * AU_TO_KM) / v_p_kms  # (1, Ne)
+            t_onset = t_rel + tof_sec                       # (1, Ne)
+            tau = t_s - t_onset                             # (Nt, Ne)
+
+            # Energy- and connection-dependent Reid-Axford rise/decay timescales
+            conn_delay_fac = 1.0 + 0.025 * dphi_eff_deg
+            tau_c = (2.8 * 3600.0) * conn_delay_fac * ((0.15 / np.maximum(beta_rel, 0.04)) ** 0.55)
+            tau_d = (14.0 * 3600.0) * ((10.0 / np.maximum(e_mev, 1.0)) ** 0.22)
+            nu_ra = 1.25
+            # Exact peak time of tau^(-nu) * exp(-tau_c/tau - tau/tau_d)
+            tau_pk = 0.5 * tau_d * (-nu_ra + np.sqrt(nu_ra ** 2 + 4.0 * tau_c / tau_d))
+
+            pos = tau > 1.0
+            tau_safe = np.where(pos, tau, 1.0)
+            log_ra = (
+                nu_ra * np.log(tau_pk / tau_safe)
+                - (tau_c / tau_safe - tau_c / tau_pk)
+                - (tau_safe / tau_d - tau_pk / tau_d)
+            )
+            ra_prof = np.where(pos, np.exp(np.clip(log_ra, -80.0, 0.0)), 0.0)
+
+            s_band = band_spectrum_norm10(
+                e_mev[0],
+                gamma1=ep_cfg["cme_sep_gamma1"],
+                gamma2=ep_cfg["cme_sep_gamma2"],
+                e0_mev=ep_cfg["cme_sep_e0_mev"],
+            )[None, :]
+            j_sep_add += amp_sep10 * ra_prof * s_band
+
+        # (b) ESP peak at local CME shock + (c) 2-step Forbush Decrease
+        if ep_meta["hits_shock"] and np.isfinite(ep_meta["t_sh_sec"]):
+            t_sh = float(ep_meta["t_sh_sec"])
+            t_sh_end = float(ep_meta["t_sh_end_sec"])
+            cr_i = float(ep_meta["cr_shock_i"])
+            w_sh_s = max(float(ep_meta["w_sh_sec"]), 120.0)
+
+            # ESP peak (upstream exponential ramp + downstream sheath decay, quenched inside MC)
+            amp_esp = float(ep_cfg["cme_esp_amp_3mev"]) * max(cr_i - 1.0, 0.05) * ((1.0 / r_i) ** 1.5)
+            if amp_esp > 0.0:
+                dt_sh = t_s - t_sh
+                tau_up = (1.8 * 3600.0) * ((e_mev / 3.0) ** 0.35)
+                tau_dn = max(0.5 * (t_sh_end - t_sh), 1800.0)
+                esp_t = np.where(
+                    dt_sh < 0.0,
+                    np.exp(np.clip(dt_sh / tau_up, -50.0, 0.0)),
+                    np.exp(np.clip(-dt_sh / tau_dn, -50.0, 0.0)),
+                )
+                # Suppress ESP inside closed magnetic cloud
+                if ep_meta["hits_mc"] and np.isfinite(ep_meta["t_mc_start_sec"]):
+                    mc_cut = 0.5 * (1.0 - np.tanh((t_s - float(ep_meta["t_mc_start_sec"])) / (15.0 * 60.0)))
+                    esp_t = esp_t * (0.15 + 0.85 * mc_cut)
+                gamma_esp = 2.0 + 1.4 / max(cr_i - 1.0, 0.2)
+                spec_esp = ((e_mev / 3.0) ** (-gamma_esp)) * np.exp(-e_mev / 22.0)
+                j_sep_add += amp_esp * esp_t * spec_esp
+
+            # Two-step Forbush Decrease (Cane 2000): Step 1 (sheath) + Step 2 (MC)
+            tau_rec = max(float(ep_cfg["cme_fd_rec_h"]) * 3600.0, 3600.0)
+            dt_sh = t_s - t_sh
+            step1_on = 0.5 * (1.0 + np.tanh(dt_sh / max(600.0, 2.0 * w_sh_s)))
+            step1_rec = np.exp(-np.maximum(t_s - t_sh_end, 0.0) / tau_rec)
+            fd_step1 = (float(ep_cfg["cme_fd_sheath_pct"]) / 100.0) * step1_on * step1_rec * (0.6 + 0.4 * min(cr_i / 2.0, 1.5))
+
+            fd_step2 = np.zeros_like(t_s)
+            if ep_meta["hits_mc"] and np.isfinite(ep_meta["t_mc_start_sec"]) and np.isfinite(ep_meta["t_mc_end_sec"]):
+                t_le = float(ep_meta["t_mc_start_sec"])
+                t_te = float(ep_meta["t_mc_end_sec"])
+                mc_dur = max(t_te - t_le, 1800.0)
+                fade_mc = max(0.08 * mc_dur, 600.0)
+                mc_on = 0.5 * (1.0 + np.tanh((t_s - t_le) / fade_mc))
+                mc_rec = np.exp(-np.maximum(t_s - t_te, 0.0) / tau_rec)
+                # Core depression peaking inside the closed flux rope + exponential wake recovery
+                u_mc = np.clip((t_s - t_le) / mc_dur, 0.0, 1.0)
+                core_bell = np.sin(np.pi * u_mc) * ((t_s >= t_le) & (t_s <= t_te))
+                chord_w = float(ep_meta.get("mc_chord_frac", 1.0))
+                fd_step2 = (float(ep_cfg["cme_fd_mc_pct"]) / 100.0) * chord_w * (0.55 * core_bell + 0.45 * mc_on * mc_rec)
+
+            gcr_mod -= (fd_step1 + fd_step2) * rig_scale
+
+    # Combine modulated GCR + additive SEP/ESP/CIR/HPS components
+    gcr_factor = np.clip(1.0 + gcr_mod, 0.05, 1.50)
+    j_gcr = j_gcr_base * gcr_factor
+    j_tot = np.maximum(j_gcr + j_sep_add, 1e-12)
+    return j_tot, j_gcr
+
+
+def compute_synthetic_ep_summary(time_sec, ep_meta, cfg, batch_size=512):
+    """Computes ideal 11-channel RML-RAD proton fluxes, >10/>100 MeV pfu, and GCR modulation for one probe."""
+    e_grid = np.geomspace(1.0, 20000.0, 240)
+    n_pts = len(time_sec)
+    n_ch = len(RML_PROTON_CHANNELS)
+
+    flux_ch = np.zeros((n_ch, n_pts), dtype=float)
+    pfu_10 = np.zeros(n_pts, dtype=float)
+    pfu_100 = np.zeros(n_pts, dtype=float)
+
+    m_10 = e_grid >= 10.0
+    m_100 = e_grid >= 100.0
+    m_500 = e_grid >= 500.0
+    ch_masks = []
+    ch_widths = []
+    for _, e_lo, e_hi, _, is_int in RML_PROTON_CHANNELS:
+        if is_int:
+            ch_masks.append(m_500)
+            ch_widths.append(1.0)
+        else:
+            mk = (e_grid >= e_lo) & (e_grid <= e_hi)
+            ch_masks.append(mk)
+            ch_widths.append(e_hi - e_lo)
+
+    for s0 in range(0, n_pts, batch_size):
+        s1 = min(s0 + batch_size, n_pts)
+        j_tot, _ = evaluate_sep_gcr_flux_batch(time_sec[s0:s1], e_grid, ep_meta, cfg)
+        pfu_10[s0:s1] = _trapz(j_tot[:, m_10], e_grid[m_10], axis=1)
+        pfu_100[s0:s1] = _trapz(j_tot[:, m_100], e_grid[m_100], axis=1)
+        for k, (_, _, _, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+            mk = ch_masks[k]
+            integ = _trapz(j_tot[:, mk], e_grid[mk], axis=1)
+            flux_ch[k, s0:s1] = integ if is_int else (integ / ch_widths[k])
+
+    return flux_ch, pfu_10, pfu_100
+
+
+def noaa_s_scale(pfu_10_peak):
+    """Returns NOAA Solar Radiation Storm scale label from peak >10 MeV proton flux [pfu]."""
+    if not np.isfinite(pfu_10_peak) or pfu_10_peak < 10.0:
+        return "None (<S1)"
+    if pfu_10_peak < 100.0:
+        return "S1 (Minor)"
+    if pfu_10_peak < 1000.0:
+        return "S2 (Moderate)"
+    if pfu_10_peak < 10000.0:
+        return "S3 (Strong)"
+    if pfu_10_peak < 100000.0:
+        return "S4 (Severe)"
+    return "S5 (Extreme)"
+
+
+RML_RAD_PRESETS = {
+    "RML-RAD Nominal (REMRED datasheet: <10% DT @ 50 kcps)": {
+        "g_le_cm2_sr": 0.12,
+        "g_he_cm2_sr": 3.50,
+        "e_res_pct": 8.0,
+        "leak_pct": 0.20,
+        "dead_time_us": 2.0,
+        "bg_cps": 0.02,
+    },
+    "Storm / Small Aperture (high-flux anti-saturation)": {
+        "g_le_cm2_sr": 0.03,
+        "g_he_cm2_sr": 1.50,
+        "e_res_pct": 8.0,
+        "leak_pct": 0.15,
+        "dead_time_us": 1.5,
+        "bg_cps": 0.01,
+    },
+    "High-Sensitivity GCR / Large Aperture": {
+        "g_le_cm2_sr": 0.25,
+        "g_he_cm2_sr": 6.00,
+        "e_res_pct": 8.0,
+        "leak_pct": 0.30,
+        "dead_time_us": 2.0,
+        "bg_cps": 0.03,
+    },
+}
+
+
+def default_rad_config():
+    """Default RML-RAD silicon telescope transfer-function parameters (REMRED datasheet)."""
+    return {
+        "g_le_cm2_sr": 0.12,
+        "g_he_cm2_sr": 3.50,
+        "e_res_pct": 8.0,
+        "leak_pct": 0.20,
+        "enable_deadtime": True,
+        "dead_time_us": 2.0,       # 2 us -> 9.1% dead-time loss at 50,000 cps (<10% spec)
+        "noise_order": "poisson_then_deadtime",
+        "bg_cps": 0.02,
+        "cadence_mult": 1,         # integration cadence = cadence_mult * sim dt (10-600 s spec)
+        "rad_seed": 2027,
+    }
+
+
+def build_rml_rad_response(rad_cfg):
+    """Builds continuous RML-RAD channel response functions G_k(E) [cm^2 sr] and Bow-Tie calibration."""
+    e_grid = np.geomspace(1.0, 20000.0, 320)  # 1 MeV -> 20 GeV
+    n_ch = len(RML_PROTON_CHANNELS)
+    g_le = max(float(rad_cfg["g_le_cm2_sr"]), 1e-4)
+    g_he = max(float(rad_cfg["g_he_cm2_sr"]), 1e-4)
+    e_res_frac = max(float(rad_cfg["e_res_pct"]) / 100.0, 0.01)
+    leak_frac = max(float(rad_cfg["leak_pct"]) / 100.0, 0.0)
+
+    g_mat = np.zeros((n_ch, len(e_grid)), dtype=float)
+    e_nom_mid = np.zeros(n_ch, dtype=float)
+
+    for k, (_, e_lo, e_hi, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+        e_mid = np.sqrt(e_lo * e_hi) if not is_int else e_lo
+        e_nom_mid[k] = e_mid
+        # Smooth telescope transition from thin front-Si low-E stack to thick high-E stack around ~30 MeV
+        w_he = 0.5 * (1.0 + np.tanh((np.log10(e_mid) - np.log10(30.0)) / 0.25))
+        g0 = g_le * (1.0 - w_he) + g_he * w_he
+
+        sig_lo = max(e_res_frac * e_lo, 1e-3)
+        step_lo = 0.5 * (1.0 + sp.erf((e_grid - e_lo) / (np.sqrt(2.0) * sig_lo)))
+        if is_int:
+            g_mat[k] = g0 * step_lo
+        else:
+            sig_hi = max(e_res_frac * e_hi, 1e-3)
+            step_hi = 0.5 * (1.0 + sp.erf((e_grid - e_hi) / (np.sqrt(2.0) * sig_hi)))
+            passband = np.maximum(step_lo - step_hi, 0.0)
+            he_leak = leak_frac * step_hi * ((e_grid / e_hi) ** (-0.3))
+            g_mat[k] = g0 * (passband + he_leak)
+
+    # Bow-Tie calibration (Van Allen et al., 1974; Raukunen et al., 2020) over gamma in [1.5, 5.5]
+    gammas = np.linspace(1.5, 5.5, 21)
+    e_eff = np.zeros(n_ch, dtype=float)
+    gde_eff = np.zeros(n_ch, dtype=float)
+    dg_rel_pct = np.zeros(n_ch, dtype=float)
+    bowtie_data = []
+
+    for k, (_, e_lo, e_hi, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+        if is_int:
+            e_eff[k] = e_lo
+            gde_eff[k] = float(g_mat[k, -1])
+            dg_rel_pct[k] = 0.0
+            bowtie_data.append(None)
+        else:
+            e_search = np.geomspace(e_lo * 0.78, e_hi * 1.28, 75)
+            curves = np.zeros((len(gammas), len(e_search)), dtype=float)
+            for gi, gam in enumerate(gammas):
+                spec_norm = (e_grid / e_lo) ** (-gam)
+                integ = float(_trapz(g_mat[k] * spec_norm, e_grid))
+                curves[gi] = integ / ((e_search / e_lo) ** (-gam))
+            log_c = np.log(np.maximum(curves, 1e-30))
+            best_j = int(np.argmin(np.std(log_c, axis=0)))
+            e_eff[k] = float(e_search[best_j])
+            gde_eff[k] = float(np.exp(np.mean(log_c[:, best_j])))
+            dg_rel_pct[k] = float(
+                (np.percentile(curves[:, best_j], 95) - np.percentile(curves[:, best_j], 5))
+                / (2.0 * max(gde_eff[k], 1e-30))
+                * 100.0
+            )
+            bowtie_data.append({"e_search": e_search, "gammas": gammas, "curves": curves})
+
+    # Precompute trapezoidal integration weights along e_grid for fast matrix folding R = J @ W_G.T
+    de = np.diff(e_grid)
+    trap_w = np.empty_like(e_grid)
+    trap_w[0] = 0.5 * de[0]
+    trap_w[-1] = 0.5 * de[-1]
+    trap_w[1:-1] = 0.5 * (de[:-1] + de[1:])
+    fold_weights = g_mat * trap_w[None, :]  # shape (n_ch, n_e)
+
+    return {
+        "e_grid": e_grid,
+        "g_mat": g_mat,
+        "fold_weights": fold_weights,
+        "e_nom_mid": e_nom_mid,
+        "e_eff": e_eff,
+        "gde_eff": gde_eff,
+        "dg_rel_pct": dg_rel_pct,
+        "bowtie_data": bowtie_data,
+    }
+
+
+def _rad_detector_and_invert(c_exp_mat, dt_acc_s, rad_cfg, rng):
+    """Applies Poisson counting + shared telescope dead time and recovers dead-time-corrected counts."""
+    enable_dt = bool(rad_cfg["enable_deadtime"])
+    td_s = max(float(rad_cfg["dead_time_us"]) * 1e-6, 0.0)
+    alpha = td_s / max(float(dt_acc_s), 1e-9)
+    order = rad_cfg.get("noise_order", "poisson_then_deadtime")
+
+    if enable_dt and alpha > 0.0:
+        if order == "deadtime_then_poisson":
+            c_tot_exp = np.sum(c_exp_mat, axis=1, keepdims=True)
+            live_frac = 1.0 / (1.0 + alpha * c_tot_exp)
+            c_sat = c_exp_mat * live_frac
+            c_meas = _sample_poisson(rng, c_sat)
+        else:
+            c_pois = _sample_poisson(rng, c_exp_mat)
+            c_tot_pois = np.sum(c_pois, axis=1, keepdims=True)
+            live_frac = 1.0 / (1.0 + alpha * c_tot_pois)
+            c_meas = np.rint(c_pois * live_frac)
+
+        c_tot_meas = np.sum(c_meas, axis=1, keepdims=True)
+        # Non-paralyzable dead-time inversion: C_out = C_meas / max(1 - R_meas * t_d, 0.05)
+        denom = np.maximum(1.0 - alpha * c_tot_meas, 0.05)
+        c_out = c_meas / denom
+        dt_frac = 1.0 - live_frac[:, 0]
+    else:
+        c_meas = _sample_poisson(rng, c_exp_mat)
+        c_out = c_meas.copy()
+        dt_frac = np.zeros(c_exp_mat.shape[0], dtype=float)
+
+    return c_meas, c_out, dt_frac
+
+
+def simulate_rml_rad_single_step(t_sec, ep_meta, cfg, rad_cfg, resp=None, dt_acc_s=60.0, rng=None):
+    """Simulates a single spectral integration of RML-RAD and returns true curve + measured channel points."""
+    if resp is None:
+        resp = build_rml_rad_response(rad_cfg)
+    if rng is None:
+        rng = np.random.default_rng(int(rad_cfg.get("rad_seed", 2027)))
+
+    e_grid = resp["e_grid"]
+    j_tot_2d, j_gcr_2d = evaluate_sep_gcr_flux_batch(np.array([t_sec]), e_grid, ep_meta, cfg)
+    j_true_curve = j_tot_2d[0]
+    j_gcr_curve = j_gcr_2d[0]
+
+    # Forward folding into expected counts per channel
+    r_exp = j_tot_2d @ resp["fold_weights"].T + max(float(rad_cfg["bg_cps"]), 0.0)
+    c_exp = r_exp * float(dt_acc_s)
+    c_meas_2d, c_out_2d, dt_frac = _rad_detector_and_invert(c_exp, dt_acc_s, rad_cfg, rng)
+    c_meas = c_meas_2d[0]
+    c_out = c_out_2d[0]
+
+    # Subtract nominal background rate and convert via Bow-Tie factors
+    bg_cnt = max(float(rad_cfg["bg_cps"]), 0.0) * float(dt_acc_s)
+    c_net = np.maximum(c_out - bg_cnt, 0.0)
+    j_meas = c_net / (resp["gde_eff"] * float(dt_acc_s))
+    # 1-sigma Poisson uncertainty propagated through dead-time factor
+    dt_corr_fac = np.where(c_meas > 0.0, c_out / np.maximum(c_meas, 1.0), 1.0)
+    j_sigma = (np.sqrt(np.maximum(c_meas, 1.0)) * dt_corr_fac) / (resp["gde_eff"] * float(dt_acc_s))
+
+    # True values evaluated at Bow-Tie E_eff (and integral >500 MeV for P11)
+    j_true_at_eff = np.interp(resp["e_eff"], e_grid, j_true_curve)
+    m500 = e_grid >= 500.0
+    j_true_at_eff[-1] = float(_trapz(j_true_curve[m500], e_grid[m500]))
+
+    return {
+        "e_grid": e_grid,
+        "j_true_curve": j_true_curve,
+        "j_gcr_curve": j_gcr_curve,
+        "j_true_at_eff": j_true_at_eff,
+        "j_meas": j_meas,
+        "j_sigma": j_sigma,
+        "c_meas": c_meas,
+        "r_tot_cps": float(np.sum(c_meas) / float(dt_acc_s)),
+        "dt_frac": float(dt_frac[0]),
+    }
+
+
+def run_rml_rad_timeseries(time_sec, ep_meta, cfg, rad_cfg, batch_size=256):
+    """Passes full synthetic energetic-proton environment through RML-RAD forward/inverse model."""
+    resp = build_rml_rad_response(rad_cfg)
+    rng = np.random.default_rng(int(rad_cfg.get("rad_seed", 2027)))
+
+    cad_mult = max(int(rad_cfg.get("cadence_mult", 1)), 1)
+    dt_base = float(time_sec[1] - time_sec[0]) if len(time_sec) > 1 else 60.0
+    dt_acc = dt_base * cad_mult
+
+    # Downsample grid to integration bin centers if cadence_mult > 1
+    n_bins = len(time_sec) // cad_mult
+    if cad_mult > 1:
+        t_eval = np.mean(time_sec[: n_bins * cad_mult].reshape(n_bins, cad_mult), axis=1)
+    else:
+        t_eval = np.asarray(time_sec, dtype=float)
+        n_bins = len(t_eval)
+
+    e_grid = resp["e_grid"]
+    n_ch = len(RML_PROTON_CHANNELS)
+    bg_cps = max(float(rad_cfg["bg_cps"]), 0.0)
+    gde_eff = resp["gde_eff"]
+
+    j_true_ch = np.zeros((n_ch, n_bins), dtype=float)
+    j_meas_ch = np.zeros((n_ch, n_bins), dtype=float)
+    j_sigma_ch = np.zeros((n_ch, n_bins), dtype=float)
+    c_meas_ch = np.zeros((n_ch, n_bins), dtype=float)
+    r_tot_cps = np.zeros(n_bins, dtype=float)
+    dt_frac_ts = np.zeros(n_bins, dtype=float)
+    pfu10_true = np.zeros(n_bins, dtype=float)
+    pfu100_true = np.zeros(n_bins, dtype=float)
+
+    m10 = e_grid >= 10.0
+    m100 = e_grid >= 100.0
+    m500 = e_grid >= 500.0
+
+    # Precompute log-interpolation indices for evaluating j_true exactly at Bow-Tie E_eff (P1-P10)
+    log_e_grid = np.log(e_grid)
+    log_e_eff_diff = np.log(resp["e_eff"][:10])
+    eff_hi_idx = np.clip(np.searchsorted(log_e_grid, log_e_eff_diff), 1, len(e_grid) - 1)
+    eff_lo_idx = eff_hi_idx - 1
+    eff_w_hi = (log_e_eff_diff - log_e_grid[eff_lo_idx]) / (log_e_grid[eff_hi_idx] - log_e_grid[eff_lo_idx])
+
+    for s0 in range(0, n_bins, batch_size):
+        s1 = min(s0 + batch_size, n_bins)
+        j_tot, _ = evaluate_sep_gcr_flux_batch(t_eval[s0:s1], e_grid, ep_meta, cfg)
+
+        pfu10_true[s0:s1] = _trapz(j_tot[:, m10], e_grid[m10], axis=1)
+        pfu100_true[s0:s1] = _trapz(j_tot[:, m100], e_grid[m100], axis=1)
+
+        # True differential flux at Bow-Tie E_eff (P1-P10) and integral >500 MeV (P11)
+        log_j = np.log(np.maximum(j_tot, 1e-30))
+        j_at_eff = np.exp((1.0 - eff_w_hi)[None, :] * log_j[:, eff_lo_idx] + eff_w_hi[None, :] * log_j[:, eff_hi_idx])
+        j_true_ch[:10, s0:s1] = j_at_eff.T
+        j_true_ch[10, s0:s1] = _trapz(j_tot[:, m500], e_grid[m500], axis=1)
+
+        # Forward folding -> expected counts -> detector noise + shared dead-time -> inversion
+        r_exp = j_tot @ resp["fold_weights"].T + bg_cps
+        c_exp = r_exp * dt_acc
+        c_meas, c_out, dtf = _rad_detector_and_invert(c_exp, dt_acc, rad_cfg, rng)
+
+        c_meas_ch[:, s0:s1] = c_meas.T
+        r_tot_cps[s0:s1] = np.sum(c_meas, axis=1) / dt_acc
+        dt_frac_ts[s0:s1] = dtf
+
+        c_net = np.maximum(c_out - bg_cps * dt_acc, 0.0)
+        j_meas_b = c_net / (gde_eff[None, :] * dt_acc)
+        dt_corr_fac = np.where(c_meas > 0.0, c_out / np.maximum(c_meas, 1.0), 1.0)
+        j_sig_b = (np.sqrt(np.maximum(c_meas, 1.0)) * dt_corr_fac) / (gde_eff[None, :] * dt_acc)
+
+        j_meas_ch[:, s0:s1] = j_meas_b.T
+        j_sigma_ch[:, s0:s1] = j_sig_b.T
+
+    # Reconstruct NOAA integral >10 MeV and >100 MeV via piecewise power-law integration of Bow-Tie points + P11
+    def _integrate_pw_powerlaw(e_thresh):
+        tot = j_meas_ch[10].copy()
+        e_eff_d = resp["e_eff"][:10]
+        log_ee = np.log(e_eff_d)
+        for k in range(10):
+            e1, e2 = RML_PROTON_CHANNELS[k][1], RML_PROTON_CHANNELS[k][2]
+            if e1 < e_thresh - 1e-6:
+                continue
+            k_nb = k + 1 if k < 9 else k - 1
+            jk = np.maximum(j_meas_ch[k], 0.0)
+            jnb = np.maximum(j_meas_ch[k_nb], 0.0)
+            valid = (jk > 0.0) & (jnb > 0.0)
+            gam = np.where(
+                valid,
+                -np.log(np.where(valid, jnb / np.where(valid, jk, 1.0), 1.0)) / (log_ee[k_nb] - log_ee[k]),
+                2.5,
+            )
+            gam = np.clip(gam, -1.0, 7.0)
+            ee = e_eff_d[k]
+            omg = 1.0 - gam
+            near1 = np.abs(omg) < 1e-3
+            safe_omg = np.where(near1, 1.0, omg)
+            fac = np.where(
+                near1,
+                ee * np.log(e2 / e1),
+                (ee ** gam) * (e2 ** safe_omg - e1 ** safe_omg) / safe_omg,
+            )
+            tot += jk * fac
+        return tot
+
+    pfu10_meas = _integrate_pw_powerlaw(10.0)
+    pfu100_meas = _integrate_pw_powerlaw(100.0)
+
+    return {
+        "resp": resp,
+        "time_h": t_eval / 3600.0,
+        "dt_acc_s": dt_acc,
+        "j_true_ch": j_true_ch,
+        "j_meas_ch": j_meas_ch,
+        "j_sigma_ch": j_sigma_ch,
+        "c_meas_ch": c_meas_ch,
+        "r_tot_cps": r_tot_cps,
+        "dt_frac": dt_frac_ts,
+        "pfu10_true": pfu10_true,
+        "pfu10_meas": pfu10_meas,
+        "pfu100_true": pfu100_true,
+        "pfu100_meas": pfu100_meas,
+    }
+
+
 # =========================
 # == 5. PLOTTING HELPERS ==
 # =========================
@@ -2349,6 +3046,265 @@ def plot_mag_turbulence_impact(b_true, b_true_mag, b_meas, b_meas_mag, dt, t_bre
     plt.tight_layout()
     return fig, cb_int_t, cb_int_m, flat_t, flat_m
 
+
+
+def plot_rml_response_and_bowtie(resp, ch_idx=2):
+    """Plots the 11 RML-RAD channel response curves G_k(E) and the Bow-Tie diagram for channel ch_idx."""
+    e_grid = resp["e_grid"]
+    g_mat = resp["g_mat"]
+    n_ch = len(RML_PROTON_CHANNELS)
+    colors = cm.turbo(np.linspace(0.05, 0.95, n_ch))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+
+    for k in range(n_ch):
+        lbl = RML_PROTON_CHANNELS[k][0].split(":")[0]
+        ls = "--" if RML_PROTON_CHANNELS[k][4] else "-"
+        lw = 2.0 if k == ch_idx else 1.15
+        ax1.loglog(e_grid, np.maximum(g_mat[k], 1e-6), color=colors[k], linestyle=ls, linewidth=lw, label=lbl)
+    ax1.set_ylim(1e-4, max(float(np.max(g_mat)) * 2.5, 10.0))
+    ax1.set_xlim(1.0, 20000.0)
+    ax1.set_title(r"RML-RAD Channel Response Functions $G_k(E)$")
+    ax1.set_xlabel(r"Proton Kinetic Energy $E\,\,[\mathrm{MeV}]$")
+    ax1.set_ylabel(r"Geometric Factor $G_k(E)\,\,[\mathrm{cm}^2\,\mathrm{sr}]$")
+    ax1.legend(loc="lower right", ncol=3, fontsize="x-small", framealpha=0.85)
+    ax1.grid(True, which="both", linestyle=":", alpha=0.4)
+
+    # Bow-Tie diagram for selected differential channel (P1..P10)
+    k_bt = int(np.clip(ch_idx, 0, n_ch - 2))
+    bt = resp["bowtie_data"][k_bt]
+    gammas = bt["gammas"]
+    e_s = bt["e_search"]
+    curves = bt["curves"]
+    cmap_bt = cm.coolwarm(np.linspace(0.0, 1.0, len(gammas)))
+    for gi in range(len(gammas)):
+        lbl = rf"$\gamma = {gammas[gi]:.1f}$" if gi in (0, len(gammas) // 2, len(gammas) - 1) else None
+        ax2.loglog(e_s, curves[gi], color=cmap_bt[gi], linewidth=1.0, alpha=0.85, label=lbl)
+    ax2.plot(
+        resp["e_eff"][k_bt], resp["gde_eff"][k_bt], "ko", markersize=7,
+        label=rf"$E_{{\mathrm{{eff}}}}={resp['e_eff'][k_bt]:.2f}\ \mathrm{{MeV}}$, $G\Delta E={resp['gde_eff'][k_bt]:.3g}$"
+    )
+    ax2.set_title(rf"Bow-Tie Calibration - {RML_PROTON_CHANNELS[k_bt][0]}")
+    ax2.set_xlabel(r"Effective Energy $E\,\,[\mathrm{MeV}]$")
+    ax2.set_ylabel(r"$(G\Delta E)(E;\gamma)\,\,[\mathrm{cm}^2\,\mathrm{sr}\,\mathrm{MeV}]$")
+    ax2.legend(loc="best", fontsize="x-small", framealpha=0.9)
+    ax2.grid(True, which="both", linestyle=":", alpha=0.4)
+
+    plt.tight_layout()
+    return fig
+
+
+def plot_rml_snapshot_spectrum(snap_res, resp, title_prefix=""):
+    """Plots instantaneous true differential proton spectrum vs RML-RAD measured points and SAPPHIRE envelope."""
+    e_grid = snap_res["e_grid"]
+    e_eff_diff = resp["e_eff"][:10]
+    j_meas_diff = snap_res["j_meas"][:10]
+    j_sig_diff = snap_res["j_sigma"][:10]
+
+    # SAPPHIRE 1-in-10-year max & min (1e-5 lower) directional flux envelope from RML-RAD datasheet
+    sap_max_dir = np.array([ch[3] / (4.0 * np.pi) for ch in RML_PROTON_CHANNELS[:10]])
+    sap_min_dir = sap_max_dir * 1e-5
+
+    fig, ax = plt.subplots(figsize=(9.5, 4.6))
+    ax.fill_between(
+        e_eff_diff, sap_min_dir, sap_max_dir,
+        color="gold", alpha=0.18, label="RML-RAD dynamic range (SAPPHIRE 1-in-10-yr)"
+    )
+    ax.loglog(e_grid, snap_res["j_gcr_curve"], "g--", linewidth=1.2, alpha=0.8, label="Modulated GCR component")
+    ax.loglog(e_grid, snap_res["j_true_curve"], "k-", linewidth=1.6, label=r"Synthetic input $j_{\mathrm{true}}(E)$")
+
+    pos = j_meas_diff > 0.0
+    if np.any(pos):
+        yerr_lo = np.minimum(j_sig_diff[pos], 0.92 * j_meas_diff[pos])
+        yerr_hi = j_sig_diff[pos]
+        ax.errorbar(
+            e_eff_diff[pos], j_meas_diff[pos], yerr=[yerr_lo, yerr_hi],
+            fmt="ro", markersize=5.5, capsize=3, linewidth=1.1,
+            label=r"RML-RAD measured (P1-P10, $\pm 1\sigma$)",
+        )
+    ax.set_xlim(2.0, 2000.0)
+    ymax = max(float(np.max(snap_res["j_true_curve"])) * 5.0, float(np.max(sap_max_dir)) * 1.5)
+    ymin = min(float(np.min(sap_min_dir)) * 0.5, 1e-7)
+    ax.set_ylim(max(ymin, 1e-8), ymax)
+    ax.set_xlabel(r"Proton Kinetic Energy $E\,\,[\mathrm{MeV}]$")
+    ax.set_ylabel(r"Differential Flux $j(E)\,\,[\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}]$")
+    ax.set_title(title_prefix if title_prefix else "Instantaneous Proton Energy Spectrum")
+    ax.legend(loc="lower left", fontsize="small", framealpha=0.88)
+    ax.grid(True, which="both", linestyle=":", alpha=0.4)
+    plt.tight_layout()
+    return fig
+
+
+def plot_rml_dynamic_spectrogram(time_h, j_true_ch, j_meas_ch, cme_bounds=None, hcs_time=None, sheath_bounds=None):
+    """Side-by-side 2D energy-time spectrograms for differential channels P1-P10 (input vs RML-RAD)."""
+    e_edges = np.array([ch[1] for ch in RML_PROTON_CHANNELS[:10]] + [RML_PROTON_CHANNELS[9][2]])
+    dt_h = float(time_h[1] - time_h[0]) if len(time_h) > 1 else 1.0 / 60.0
+    t_edges = np.concatenate([[time_h[0] - 0.5 * dt_h], 0.5 * (time_h[:-1] + time_h[1:]), [time_h[-1] + 0.5 * dt_h]])
+
+    log_true = np.log10(np.maximum(j_true_ch[:10], 1e-7))
+    log_meas = np.ma.masked_where(j_meas_ch[:10] <= 0.0, np.log10(np.maximum(j_meas_ch[:10], 1e-7)))
+    vmin = max(-6.5, float(np.percentile(log_true, 2)))
+    vmax = max(vmin + 1.0, float(np.max(log_true)))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 4.4), sharey=True)
+    for ax, mat, ttl in [
+        (ax1, log_true, "Synthetic Input (P1-P10)"),
+        (ax2, log_meas, "RML-RAD Measured (P1-P10)"),
+    ]:
+        cmap = plt.get_cmap("inferno").copy()
+        cmap.set_bad(color="#1a1a2e")
+        pcm = ax.pcolormesh(t_edges, e_edges, mat, cmap=cmap, vmin=vmin, vmax=vmax, shading="flat")
+        ax.set_yscale("log")
+        ax.set_xlim(0.0, max(time_h))
+        ax.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+        ax.set_title(ttl)
+        if sheath_bounds is not None and not np.isnan(sheath_bounds[0]):
+            ax.axvline(sheath_bounds[0], color="cyan", linestyle="--", linewidth=1.2, label="Shock")
+        if cme_bounds is not None and not np.isnan(cme_bounds[0]):
+            ax.axvline(cme_bounds[0], color="white", linestyle=":", linewidth=1.2, label="MC LE")
+            ax.axvline(cme_bounds[1], color="white", linestyle=":", linewidth=1.2)
+        if hcs_time is not None and not np.isnan(hcs_time):
+            ax.axvline(hcs_time, color="lime", linestyle="--", linewidth=1.2, label="HCS")
+        handles, labels = ax.get_legend_handles_labels()
+        if handles:
+            ax.legend(dict(zip(labels, handles)).values(), dict(zip(labels, handles)).keys(), loc="upper right", fontsize="x-small")
+
+    ax1.set_ylabel(r"Proton Energy $E\,\,[\mathrm{MeV}]$")
+    cb = fig.colorbar(pcm, ax=[ax1, ax2], pad=0.02, fraction=0.03)
+    cb.set_label(r"$\log_{10}(j)\,\,[\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}]$")
+    return fig
+
+
+def plot_rml_multichannel_overview(time_h, j_true_ch, j_meas_ch=None, cme_bounds=None, hcs_time=None, sheath_bounds=None, title=""):
+    """Multi-channel proton flux overview (P1-P10 differential + P11 >500 MeV)."""
+    n_ch = len(RML_PROTON_CHANNELS)
+    colors = cm.turbo(np.linspace(0.05, 0.95, n_ch))
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.8))
+    for k in range(n_ch - 1):
+        lbl = RML_PROTON_CHANNELS[k][0]
+        if j_meas_ch is None:
+            ax.semilogy(time_h, np.maximum(j_true_ch[k], 1e-8), color=colors[k], linewidth=1.1, label=lbl)
+        else:
+            ax.semilogy(time_h, np.maximum(j_true_ch[k], 1e-8), color=colors[k], linestyle="--", linewidth=0.85, alpha=0.55)
+            m_pos = np.where(j_meas_ch[k] > 0.0, j_meas_ch[k], np.nan)
+            ax.semilogy(time_h, m_pos, color=colors[k], linewidth=1.0, alpha=0.90, label=lbl)
+
+    if cme_bounds is not None and not np.isnan(cme_bounds[0]):
+        ax.axvspan(cme_bounds[0], cme_bounds[1], color="red", alpha=0.10, label="CME (MC)")
+    if sheath_bounds is not None and not np.isnan(sheath_bounds[0]):
+        ax.axvspan(sheath_bounds[0], sheath_bounds[1], color="blue", alpha=0.10, label="Sheath")
+    if hcs_time is not None and not np.isnan(hcs_time):
+        ax.axvline(hcs_time, color="green", linestyle="--", linewidth=1.5, label="HCS")
+
+    ax.set_xlim(0.0, max(time_h))
+    ax.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax.set_ylabel(r"Differential Flux $j\,\,[\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}]$")
+    ax.set_title(title if title else "Proton Differential Fluxes (P1-P10; dashed = input, solid = measured)")
+    ax.legend(loc="center left", bbox_to_anchor=(1.01, 0.5), fontsize="x-small", frameon=True)
+    ax.grid(True, which="both", linestyle=":", alpha=0.4)
+    plt.tight_layout()
+    return fig
+
+
+def plot_rml_gcr_forbush(time_h, j_true_p11, j_meas_p11, dt_acc_s, cme_bounds=None, hcs_time=None, sheath_bounds=None, title=""):
+    """Compares relative GCR modulation dJ/J0 [%] on P11 (>500 MeV) at native cadence and 1-hour running mean."""
+    n_base = max(5, min(len(time_h) // 12, int(round(3.0 * 3600.0 / max(dt_acc_s, 1.0)))))
+    j0_t = max(float(np.median(j_true_p11[:n_base])), 1e-12)
+    j0_m = max(float(np.median(j_meas_p11[:n_base])), 1e-12)
+
+    mod_t = 100.0 * (j_true_p11 / j0_t - 1.0)
+    mod_m = 100.0 * (j_meas_p11 / j0_m - 1.0)
+
+    win_1h = max(1, int(round(3600.0 / max(dt_acc_s, 1.0))))
+    if win_1h > 1 and len(mod_m) > win_1h:
+        kernel = np.ones(win_1h) / win_1h
+        mod_m_1h = np.convolve(mod_m, kernel, mode="same")
+    else:
+        mod_m_1h = mod_m.copy()
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.0))
+    ax.plot(time_h, mod_m, color="tab:blue", linewidth=0.55, alpha=0.35, label=rf"RML-RAD native ($\Delta t={dt_acc_s:.0f}\ \mathrm{{s}}$)")
+    ax.plot(time_h, mod_m_1h, color="tab:blue", linewidth=1.4, label="RML-RAD 1-h running mean")
+    ax.plot(time_h, mod_t, color="black", linewidth=1.4, label="Synthetic input (P11 >500 MeV)")
+    ax.axhline(0.0, color="gray", linestyle="--", linewidth=0.8)
+
+    if cme_bounds is not None and not np.isnan(cme_bounds[0]):
+        ax.axvspan(cme_bounds[0], cme_bounds[1], color="red", alpha=0.12, label="CME (MC)")
+    if sheath_bounds is not None and not np.isnan(sheath_bounds[0]):
+        ax.axvspan(sheath_bounds[0], sheath_bounds[1], color="blue", alpha=0.12, label="Sheath")
+    if hcs_time is not None and not np.isnan(hcs_time):
+        ax.axvline(hcs_time, color="green", linestyle="--", linewidth=1.5, label="HCS")
+
+    ax.set_xlim(0.0, max(time_h))
+    ax.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax.set_ylabel(r"GCR Variation $\Delta J / J_0\,\,[\%]$")
+    ax.set_title(title if title else r"GCR Modulation & Forbush Decrease (P11: $>500\ \mathrm{MeV}$)")
+    ax.legend(loc="lower left", fontsize="small", framealpha=0.88)
+    ax.grid(True, linestyle=":", alpha=0.4)
+    plt.tight_layout()
+    return fig, mod_t, mod_m_1h
+
+
+def plot_rml_noaa_integral(time_h, pfu10_t, pfu10_m, pfu100_t, pfu100_m, cme_bounds=None, hcs_time=None, sheath_bounds=None):
+    """Plots >10 MeV and >100 MeV integral proton fluxes [pfu] with NOAA S1-S5 storm thresholds."""
+    fig, ax = plt.subplots(figsize=(10.5, 4.4))
+    ax.semilogy(time_h, np.maximum(pfu10_t, 1e-3), color="black", linewidth=1.2, label=r"$>10\ \mathrm{MeV}$ input")
+    ax.semilogy(time_h, np.maximum(pfu10_m, 1e-3), color="tab:red", linewidth=1.0, alpha=0.85, label=r"$>10\ \mathrm{MeV}$ RML-RAD")
+    ax.semilogy(time_h, np.maximum(pfu100_t, 1e-3), color="dimgray", linestyle="--", linewidth=1.1, label=r"$>100\ \mathrm{MeV}$ input")
+    ax.semilogy(time_h, np.maximum(pfu100_m, 1e-3), color="tab:blue", linestyle="--", linewidth=0.95, alpha=0.85, label=r"$>100\ \mathrm{MeV}$ RML-RAD")
+
+    for lvl, lbl, col in [(10.0, "S1", "gold"), (100.0, "S2", "orange"), (1000.0, "S3", "darkorange"), (1e4, "S4", "red"), (1e5, "S5", "darkred")]:
+        ax.axhline(lvl, color=col, linestyle=":", linewidth=0.9, alpha=0.8)
+        ax.text(max(time_h) * 0.99, lvl * 1.15, lbl, color=col, fontsize=8, ha="right", fontweight="bold")
+
+    if cme_bounds is not None and not np.isnan(cme_bounds[0]):
+        ax.axvspan(cme_bounds[0], cme_bounds[1], color="red", alpha=0.10, label="CME (MC)")
+    if sheath_bounds is not None and not np.isnan(sheath_bounds[0]):
+        ax.axvspan(sheath_bounds[0], sheath_bounds[1], color="blue", alpha=0.10, label="Sheath")
+    if hcs_time is not None and not np.isnan(hcs_time):
+        ax.axvline(hcs_time, color="green", linestyle="--", linewidth=1.4, label="HCS")
+
+    ax.set_xlim(0.0, max(time_h))
+    ax.set_ylim(1e-2, max(float(np.max(pfu10_t)) * 5.0, 200.0))
+    ax.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax.set_ylabel(r"Integral Proton Flux $[\mathrm{pfu} = \mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}]$")
+    ax.set_title("Operational Space Weather Integral Proton Fluxes & NOAA S-Scale")
+    ax.legend(loc="upper left", ncol=2, fontsize="x-small", framealpha=0.88)
+    ax.grid(True, which="both", linestyle=":", alpha=0.35)
+    plt.tight_layout()
+    return fig
+
+
+def plot_rml_countrate_deadtime(time_h, r_tot_cps, dt_frac, cme_bounds=None, sheath_bounds=None):
+    """Two-panel plot of total RML-RAD count rate [cps] vs 50 kcps spec and dead-time fraction [%]."""
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10.5, 4.4), sharex=True, gridspec_kw={"height_ratios": [1.5, 1.0]})
+
+    ax1.semilogy(time_h, np.maximum(r_tot_cps, 1e-2), color="tab:purple", linewidth=1.0, label="Total measured count rate (P1-P11)")
+    ax1.axhline(50000.0, color="tab:red", linestyle="--", linewidth=1.2, label="RML-RAD spec: 50,000 cps (<10% DT)")
+    ax1.set_ylabel(r"Count Rate $[\mathrm{cps}]$")
+    ax1.set_title("RML-RAD Total Telescope Count Rate & Electronic Dead-Time Fraction")
+    ax1.legend(loc="upper right", fontsize="small")
+    ax1.grid(True, which="both", linestyle=":", alpha=0.4)
+
+    ax2.plot(time_h, 100.0 * dt_frac, color="tab:red", linewidth=1.0, label="Dead-time loss [%]")
+    ax2.axhline(10.0, color="black", linestyle="--", linewidth=1.0, label="10% spec threshold")
+    ax2.set_ylabel("Dead Time [%]")
+    ax2.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+    ax2.set_xlim(0.0, max(time_h))
+    ax2.legend(loc="upper right", fontsize="small")
+    ax2.grid(True, linestyle=":", alpha=0.4)
+
+    for ax in (ax1, ax2):
+        if cme_bounds is not None and not np.isnan(cme_bounds[0]):
+            ax.axvspan(cme_bounds[0], cme_bounds[1], color="red", alpha=0.10)
+        if sheath_bounds is not None and not np.isnan(sheath_bounds[0]):
+            ax.axvspan(sheath_bounds[0], sheath_bounds[1], color="blue", alpha=0.10)
+
+    plt.tight_layout()
+    return fig
+
+
 # ======================
 # == 6. WEB FRONT-END ==
 # ======================
@@ -2380,7 +3336,7 @@ def main():
     if app_page == "Help & Documentation":
         st.title("Help & Documentation")
         st.markdown(r"""
-        ### Multi-Scale Heliospheric, Plasma Analyzer (PLA) & Magnetometer (MAG) Simulator
+        ### Multi-Scale Heliospheric, PLA, MAG & Radiation Monitor (RML-RAD) Simulator
         This application generates synthetic multi-point solar wind time series by coupling
         analytical large-scale heliospheric structures (Parker spiral, localized CIR compression,
         pressure-balanced HCS/HPS, and expanding 3D Lundquist CMEs with curved fronts) with a
@@ -2433,6 +3389,24 @@ def main():
         - **References:** Eastwood et al. (2024), *Space Weather*, 22, e2024SW003867; Horbury et al. (2020), *A&A*, 642, A9;
           Constantinescu et al. (2020), *GI*, 9, 451–469; Davis & Smith (1968), *EOS Trans. AGU*, 49, 257;
           Leinweber et al. (2008), *Meas. Sci. Technol.*, 19, 055104; Ness et al. (1971), *J. Geophys. Res.*, 76, 3564.
+
+        **Energetic Particle Environment (GCR & SEP) and RML-RAD Transfer Function (REMRED Ltd):**
+        - **Galactic Cosmic Rays (GCR):** Force-Field approximation (Gleeson & Axford, 1968) applied to the
+          Vos & Potgieter (2015) proton Local Interstellar Spectrum with solar modulation potential $\phi$ [MV]
+          and heliocentric radial gradient $g_r$ ($+3\%/\mathrm{au}$ default).
+        - **Transient signatures:** rigidity-dependent GCR modulation ($\propto P^{-0.8}$) and soft suprathermal
+          proton enhancements across HCS/HPS crossings and CIR stream interfaces; for CMEs, couples a gradual
+          SEP event with Parker-spiral velocity dispersion, Reid-Axford diffusive transport, and a Band double
+          power-law spectrum (Band et al., 1993), an upstream/downstream ESP peak at the local bow shock, and a
+          two-step Forbush Decrease across the turbulent sheath and closed Magnetic Cloud (Cane, 2000).
+        - **RML-RAD silicon telescope response (PRO2021-RR-PQA-DS-2001):** 11 quasi-logarithmic proton channels
+          (10 differential bins from $3$ to $500\ \mathrm{MeV}$ plus 1 integral channel $>500\ \mathrm{MeV}$,
+          $60^\circ$ half-angle FoV, $\pi\ \mathrm{sr}$ solid angle, $0\text{–}50{,}000\ \mathrm{cps}$ with $<10\%$
+          dead time $\Rightarrow t_d \approx 2\ \mu\mathrm{s}$). Forward folding integrates
+          $R_{\mathrm{exp},k}(t) = \int j_{\mathrm{true}}(E,t)\,G_k(E)\,dE + R_{\mathrm{bg}}$, applies irreversible
+          Poisson counting statistics and shared non-paralyzable telescope dead time, and inverts counts back to
+          measured fluxes using Bow-Tie effective calibration factors $(G\Delta E)_{\mathrm{eff},k}$
+          (Van Allen et al., 1974; Raukunen et al., 2020) and operational NOAA S1-S5 storm metrics.
         """)
         st.stop()
 
@@ -2559,6 +3533,30 @@ def main():
             help=r"Density peak is determined by total pressure balance $P_{\mathrm{tot}} = \mathrm{const}$.",
         )
         hcs_si_offset_h = st.number_input(r"HCS offset ahead of SI $\Delta t_{\mathrm{offset}}$ [$\mathrm{h}$]", value=6.0, min_value=0.0)
+    with st.sidebar.expander("Energetic Particles (GCR & SEP)", expanded=False):
+        st.markdown("**Galactic Cosmic Rays (GCR Force-Field)**")
+        gcr_phi_mv = st.slider(r"Solar modulation potential $\phi$ [$\mathrm{MV}$]", 300.0, 1200.0, 600.0, step=50.0)
+        gcr_rad_grad = st.number_input(r"GCR radial gradient [$\mathrm{\%/au}$]", value=3.0, min_value=0.0, max_value=15.0, step=0.5)
+
+        st.markdown("**HCS/HPS & CIR particle signatures**")
+        hcs_gcr_mod_pct = st.slider(r"HCS GCR modulation at $1\ \mathrm{GV}$ [%]", 0.0, 10.0, 3.0, step=0.5)
+        hps_supra_amp = st.number_input(r"HPS suprathermal peak at $3\ \mathrm{MeV}$", value=0.15, min_value=0.0, step=0.05)
+        cir_fd_pct = st.slider(r"CIR recurrent Forbush Decrease at $1\ \mathrm{GV}$ [%]", 0.0, 15.0, 5.0, step=0.5)
+        cir_sep_amp = st.number_input(r"CIR/SIR proton peak at $3\ \mathrm{MeV}$", value=1.5, min_value=0.0, step=0.5)
+
+        st.markdown("**CME gradual SEP, ESP shock peak & 2-step FD**")
+        cme_sep_amp_10mev = st.number_input(
+            r"SEP peak flux at $10\ \mathrm{MeV}$ [$\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}$]",
+            value=150.0, min_value=0.0, format="%.2f",
+        )
+        cme_sep_gamma1 = st.slider(r"Band low-E spectral index $\gamma_1$", 0.5, 3.0, 1.5, step=0.1)
+        cme_sep_gamma2 = st.slider(r"Band high-E spectral index $\gamma_2$", 2.0, 6.0, 3.8, step=0.1)
+        cme_sep_e0_mev = st.number_input(r"Band break energy $E_0$ [$\mathrm{MeV}$]", value=35.0, min_value=5.0, max_value=200.0, step=5.0)
+        cme_sep_conn_sigma = st.slider(r"Magnetic connection width $\sigma_{\mathrm{conn}}$ [$\mathrm{deg}$]", 10.0, 90.0, 35.0, step=5.0)
+        cme_esp_amp_3mev = st.number_input(r"ESP shock peak at $3\ \mathrm{MeV}$", value=600.0, min_value=0.0, format="%.1f")
+        cme_fd_sheath_pct = st.slider(r"FD Step 1 (sheath) at $1\ \mathrm{GV}$ [%]", 0.0, 20.0, 5.0, step=0.5)
+        cme_fd_mc_pct = st.slider(r"FD Step 2 (MC) at $1\ \mathrm{GV}$ [%]", 0.0, 25.0, 8.0, step=0.5)
+        cme_fd_rec_h = st.number_input(r"FD recovery timescale [$\mathrm{h}$]", value=24.0, min_value=4.0, max_value=120.0, step=4.0)
 
     cfg = default_config(r_probes=r_probes, lon_probes=lon_probes)
     cfg["flags"].update({
@@ -2636,14 +3634,31 @@ def main():
         "hps_temp_dip": hps_temp_dip,
         "hcs_si_offset_h": hcs_si_offset_h,
     })
+    cfg["energetic"].update({
+        "gcr_phi_mv": gcr_phi_mv,
+        "gcr_radial_grad_pct_au": gcr_rad_grad,
+        "hcs_gcr_mod_pct": hcs_gcr_mod_pct,
+        "hps_supra_amp": hps_supra_amp,
+        "cir_fd_pct": cir_fd_pct,
+        "cir_sep_amp": cir_sep_amp,
+        "cme_sep_amp_10mev": cme_sep_amp_10mev,
+        "cme_sep_gamma1": cme_sep_gamma1,
+        "cme_sep_gamma2": cme_sep_gamma2,
+        "cme_sep_e0_mev": cme_sep_e0_mev,
+        "cme_sep_conn_sigma_deg": cme_sep_conn_sigma,
+        "cme_esp_amp_3mev": cme_esp_amp_3mev,
+        "cme_fd_sheath_pct": cme_fd_sheath_pct,
+        "cme_fd_mc_pct": cme_fd_mc_pct,
+        "cme_fd_rec_h": cme_fd_rec_h,
+    })
 
     st.title("SHIELD E2E Mission Performance Model")
     st.markdown(
-        r"Generates synthetic multi-point solar wind time series coupling analytical large-scale "
-        r"heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) with "
-        r"inertial-range multifractal turbulence ($\tau \le T_{\mathrm{break}}$), and simulates "
-        r"in-situ observations via both a Top-Hat Electrostatic Plasma Analyzer (PLA) transfer function "
-        r"and a Dual-Sensor Fluxgate Magnetometer (MAG, Vigil / Solar Orbiter heritage) transfer function."
+        r"Generates synthetic multi-point solar wind and energetic-particle (GCR & SEP) time series coupling "
+        r"analytical large-scale heliospheric structures (Parker spiral, CIRs, HCS/HPS, expanding 3D Lundquist CMEs) "
+        r"with inertial-range multifractal turbulence ($\tau \le T_{\mathrm{break}}$), and simulates in-situ "
+        r"observations via a Top-Hat Electrostatic Plasma Analyzer (PLA), a Dual-Sensor Fluxgate Magnetometer "
+        r"(MAG, Vigil / Solar Orbiter heritage), and an RML-RAD Silicon-Telescope Radiation Monitor (REMRED Ltd)."
     )
     st.markdown("---")
 
@@ -2659,6 +3674,7 @@ def main():
             # Clear cached PLA time series when a new heliospheric run is executed
             st.session_state.pop("pla_results", None)
             st.session_state.pop("mag_results", None)
+            st.session_state.pop("rad_results", None)
 
     if st.session_state.get("sim_completed", False):
         st.success(rf"Simulation completed (master seed $= {st.session_state['used_seed']}$).")
@@ -2670,10 +3686,11 @@ def main():
         t_break_min = run_cfg["simulation"]["t_break"] / 60.0
         f_break = 1.0 / run_cfg["simulation"]["t_break"]
 
-        main_tab_helio, main_tab_pla, main_tab_mag = st.tabs([
+        main_tab_helio, main_tab_pla, main_tab_mag, main_tab_rad = st.tabs([
             "1. Heliospheric Simulator (Synthetic Input)",
             "2. Plasma Analyzer (PLA Transfer Function & Measured Moments)",
             "3. Magnetometer (MAG Transfer Function & Measured Field)",
+            "4. Radiation Monitor (RML-RAD Transfer Function & Measured Fluxes)",
         ])
 
         # ===================================
@@ -2784,11 +3801,12 @@ def main():
             probe_names = [f"Node {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.1f}°)" for i in range(num_probes)] + ["All nodes"]
             selected_probe = st.selectbox("Select node:", probe_names, key="helio_probe_sel")
 
-            tab_B, tab_V, tab_N, tab_T = st.tabs([
+            tab_B, tab_V, tab_N, tab_T, tab_EP = st.tabs([
                 r"Magnetic field ($\mathbf{B}$)",
                 r"Velocity ($\mathbf{V}$)",
                 r"Density ($n$)",
                 r"Temperature ($T$)",
+                r"Energetic Particles (SEP & GCR)",
             ])
             colors = cm.rainbow(np.linspace(0, 1, num_probes))
 
@@ -2905,6 +3923,73 @@ def main():
                     st.pyplot(fig5)
                     plt.close(fig5)
 
+            with tab_EP:
+                if selected_probe == "All nodes":
+                    fig_ep_all, (ax_ep1, ax_ep2) = plt.subplots(2, 1, figsize=(10.0, 6.8), sharex=True)
+                    for i in range(num_probes):
+                        lbl = rf"$\mathrm{{N}}_{{{i+1}}}$"
+                        ax_ep1.semilogy(time_h, np.maximum(sim_data["sep_pfu10"][i], 1e-3), color=colors[i], linewidth=1.0, alpha=0.85, label=lbl)
+                        j11 = sim_data["sep_flux_ch"][i][10]
+                        j11_0 = max(float(np.median(j11[:max(5, len(j11)//12)])), 1e-12)
+                        ax_ep2.plot(time_h, 100.0 * (j11 / j11_0 - 1.0), color=colors[i], linewidth=1.0, alpha=0.85, label=lbl)
+                    ax_ep1.axhline(10.0, color="gold", linestyle=":", linewidth=1.0, label="NOAA S1 (10 pfu)")
+                    ax_ep1.axhline(100.0, color="orange", linestyle=":", linewidth=1.0, label="NOAA S2 (100 pfu)")
+                    ax_ep1.set_ylabel(r"$J(>10\ \mathrm{MeV})\,\,[\mathrm{pfu}]$")
+                    ax_ep1.set_title("Integral Proton Flux (>10 MeV) - All Nodes")
+                    ax_ep1.legend(loc="upper right", ncol=5, fontsize="x-small")
+                    ax_ep1.grid(True, which="both", linestyle=":", alpha=0.35)
+
+                    ax_ep2.axhline(0.0, color="gray", linestyle="--", linewidth=0.8)
+                    ax_ep2.set_ylabel(r"GCR $\Delta J/J_0$ (>500 MeV) [%]")
+                    ax_ep2.set_xlabel(r"$\mathrm{Time}\,\,[\mathrm{h}]$")
+                    ax_ep2.set_xlim(0.0, max(time_h))
+                    ax_ep2.set_title("GCR Modulation & Forbush Decrease (>500 MeV) - All Nodes")
+                    ax_ep2.grid(True, linestyle=":", alpha=0.35)
+                    plt.tight_layout()
+                    st.pyplot(fig_ep_all)
+                    plt.close(fig_ep_all)
+                else:
+                    p_idx = int(selected_probe.split(" ")[1]) - 1
+                    cb, ht, sb = sim_data["cme_bounds"][p_idx], sim_data["hcs_time"][p_idx], sim_data["sheath_bounds"][p_idx]
+                    ep_m = sim_data["ep_meta"][p_idx]
+                    peak_10 = float(np.max(sim_data["sep_pfu10"][p_idx]))
+                    peak_100 = float(np.max(sim_data["sep_pfu100"][p_idx]))
+                    j11_p = sim_data["sep_flux_ch"][p_idx][10]
+                    j11_0 = max(float(np.median(j11_p[:max(5, len(j11_p)//12)])), 1e-12)
+                    fd_min_pct = float(np.min(100.0 * (j11_p / j11_0 - 1.0)))
+
+                    ec1, ec2, ec3, ec4 = st.columns(4)
+                    with ec1:
+                        st.metric(r"Peak $J(>10\ \mathrm{MeV})$ [pfu]", f"{peak_10:.2f}")
+                        st.caption(f"NOAA Storm Scale: {noaa_s_scale(peak_10)}")
+                    with ec2:
+                        st.metric(r"Peak $J(>100\ \mathrm{MeV})$ [pfu]", f"{peak_100:.2f}")
+                    with ec3:
+                        st.metric(r"Max GCR FD ($>500\ \mathrm{MeV}$)", f"{fd_min_pct:+.1f}%")
+                    with ec4:
+                        st.metric("Parker spiral length", f"{ep_m['l_spiral_au']:.2f} au")
+                        if run_cfg["flags"]["flux_rope"].lower() == "y":
+                            st.caption(f"CME connection weight: {ep_m['w_conn']:.2f}")
+
+                    fig_ep_mc = plot_rml_multichannel_overview(
+                        time_h, sim_data["sep_flux_ch"][p_idx], j_meas_ch=None,
+                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                        title=rf"Node {p_idx+1}: Synthetic Proton Differential Fluxes (RML-RAD Bands P1-P10)",
+                    )
+                    st.pyplot(fig_ep_mc)
+                    plt.close(fig_ep_mc)
+
+                    fig_ep_fd, ax_ep_fd = plt.subplots(figsize=(10.5, 3.6))
+                    plot_timeseries(
+                        ax_ep_fd, time_h, 100.0 * (j11_p / j11_0 - 1.0),
+                        rf"Node {p_idx+1}: Synthetic GCR Variation $\Delta J/J_0$ (P11: $>500\ \mathrm{{MeV}}$)",
+                        r"$\Delta J / J_0\,\,[\%]$", show_zero=True,
+                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                    )
+                    plt.tight_layout()
+                    st.pyplot(fig_ep_fd)
+                    plt.close(fig_ep_fd)
+
             st.markdown("---")
             st.markdown("### Export data")
             if selected_probe == "All nodes":
@@ -2915,6 +4000,7 @@ def main():
                 sim_v = st.checkbox(r"Velocity ($\mathbf{V}$)", value=True, key="exp_v")
                 sim_n = st.checkbox(r"Density ($n$)", value=True, key="exp_n")
                 sim_t = st.checkbox(r"Temperature ($T$)", value=True, key="exp_t")
+                sim_ep = st.checkbox(r"Energetic protons (P1-P11 & >10 MeV pfu)", value=False, key="exp_ep")
 
                 cols = [time_h]
                 headers = ["Time [h]"]
@@ -2930,6 +4016,13 @@ def main():
                 if sim_t:
                     cols.append(sim_data["t_temperature"][p_idx])
                     headers.append("T [K]")
+                if sim_ep:
+                    for k_ep, (ch_lbl, _, _, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+                        cols.append(sim_data["sep_flux_ch"][p_idx][k_ep])
+                        unit_str = "cm^-2 s^-1 sr^-1" if is_int else "cm^-2 s^-1 sr^-1 MeV^-1"
+                        headers.append(f"{ch_lbl} [{unit_str}]")
+                    cols.extend([sim_data["sep_pfu10"][p_idx], sim_data["sep_pfu100"][p_idx]])
+                    headers.extend(["J(>10 MeV) [pfu]", "J(>100 MeV) [pfu]"])
 
                 if len(cols) > 1:
                     out_arr = np.column_stack(cols)
@@ -3680,6 +4773,343 @@ def main():
                 )
             elif mag_state is not None:
                 st.info("Instrument parameters or selected node changed. Click the button above to recompute the full MAG time series.")
+
+
+        # ====================================================================
+        # == TAB 4: RADIATION MONITOR (RML-RAD, REMRED Ltd) TRANSFER ENGINE ==
+        # ====================================================================
+
+        with main_tab_rad:
+            st.markdown("### RML-RAD Silicon-Telescope Radiation Monitor (REMRED Ltd) Transfer Function")
+            st.markdown(
+                r"Models proton observations across the 11 RML-RAD quasi-logarithmic proton channels "
+                r"($3\text{–}500\ \mathrm{MeV}$ in 10 differential bins + 1 integral channel $>500\ \mathrm{MeV}$, "
+                r"$60^\circ$ FoV half-angle, $\pi\ \mathrm{sr}$, $0\text{–}50{,}000\ \mathrm{cps}$ with $<10\%$ dead time). "
+                r"Folds the continuous synthetic spectrum $j_{\mathrm{true}}(E, t)$ through channel response curves $G_k(E)$, "
+                r"applies irreversible Poisson counting noise and shared detector dead time, and recovers measured fluxes "
+                r"via Bow-Tie effective calibration factors $(G\Delta E)_{\mathrm{eff},k}$."
+            )
+
+            rad_node_names = [f"Node {i+1} ({r_probes[i]:.2f} au, {lon_probes[i]:.1f}°)" for i in range(num_probes)]
+            rad_probe_sel = st.selectbox("Select node for RML-RAD simulation:", rad_node_names, key="rad_probe_sel")
+            rad_idx = int(rad_probe_sel.split(" ")[1]) - 1
+            dt_sim_rad = float(run_cfg["simulation"]["dt"])
+            time_sec_rad = time_h * 3600.0
+
+            rad_preset_name = st.selectbox(
+                "RML-RAD instrument preset:",
+                list(RML_RAD_PRESETS.keys()) + ["Custom"],
+                index=0,
+                key="rad_preset_sel",
+            )
+            rp_vals = RML_RAD_PRESETS.get(rad_preset_name, default_rad_config())
+
+            with st.expander("RML-RAD instrument configuration (PRO2021-RR-PQA-DS-2001 defaults)", expanded=True):
+                cr1, cr2, cr3 = st.columns(3)
+                with cr1:
+                    rad_g_le = st.number_input(
+                        r"Low-E telescope $G_{\mathrm{LE}}$ [$\mathrm{cm}^2\,\mathrm{sr}$]",
+                        value=float(rp_vals["g_le_cm2_sr"]), min_value=0.005, max_value=5.0, step=0.02, format="%.3f",
+                        key=f"rad_gle_{rad_preset_name}",
+                    )
+                    rad_g_he = st.number_input(
+                        r"High-E stack $G_{\mathrm{HE}}$ [$\mathrm{cm}^2\,\mathrm{sr}$]",
+                        value=float(rp_vals["g_he_cm2_sr"]), min_value=0.1, max_value=20.0, step=0.5, format="%.2f",
+                        key=f"rad_ghe_{rad_preset_name}",
+                    )
+                    rad_bg_cps = st.number_input(
+                        r"Instrumental background rate $R_{\mathrm{bg}}$ [$\mathrm{cps/ch}$]",
+                        value=float(rp_vals["bg_cps"]), min_value=0.0, max_value=10.0, step=0.01, format="%.3f",
+                        key=f"rad_bg_{rad_preset_name}",
+                    )
+                with cr2:
+                    rad_eres_pct = st.slider(
+                        r"Silicon $\Delta E/E$ energy resolution $\sigma_E/E$ [%]",
+                        2.0, 20.0, float(rp_vals["e_res_pct"]), step=1.0,
+                        key=f"rad_eres_{rad_preset_name}",
+                    )
+                    rad_leak_pct = st.slider(
+                        r"Out-of-band side-penetration leakage [%]",
+                        0.0, 2.0, float(rp_vals["leak_pct"]), step=0.05,
+                        key=f"rad_leak_{rad_preset_name}",
+                    )
+                    rad_cad_mult = st.selectbox(
+                        rf"Spectral cadence ($\times \Delta t = {dt_sim_rad:.0f}\ \mathrm{{s}}$; spec 10-600 s)",
+                        [1, 2, 5, 10],
+                        index=0,
+                        format_func=lambda m: f"{m * dt_sim_rad:.0f} s ({m}x)",
+                        key="rad_cad_mult",
+                    )
+                with cr3:
+                    rad_en_dt = st.checkbox("Enable shared telescope dead-time saturation", value=True, key="rad_en_dt")
+                    rad_td_us = st.number_input(
+                        r"Electronic dead time $t_d$ [$\mu\mathrm{s}$]",
+                        value=float(rp_vals["dead_time_us"]), min_value=0.0, max_value=50.0, step=0.5,
+                        disabled=not rad_en_dt,
+                        key=f"rad_td_{rad_preset_name}",
+                    )
+                    rad_seed = int(st.number_input("RML-RAD Poisson RNG seed", value=2027, step=1, key="rad_seed"))
+
+                rad_order_label = st.radio(
+                    "Counting noise & dead-time order:",
+                    [
+                        "Poisson -> Dead-time (updated physical order)",
+                        "Dead-time -> Poisson (classic model)",
+                    ],
+                    index=0,
+                    disabled=not rad_en_dt,
+                    horizontal=True,
+                    key="rad_order_sel",
+                )
+                rad_order = "poisson_then_deadtime" if "Poisson ->" in rad_order_label else "deadtime_then_poisson"
+
+            rad_cfg = {
+                "g_le_cm2_sr": float(rad_g_le),
+                "g_he_cm2_sr": float(rad_g_he),
+                "e_res_pct": float(rad_eres_pct),
+                "leak_pct": float(rad_leak_pct),
+                "enable_deadtime": bool(rad_en_dt),
+                "dead_time_us": float(rad_td_us),
+                "noise_order": rad_order,
+                "bg_cps": float(rad_bg_cps),
+                "cadence_mult": int(rad_cad_mult),
+                "rad_seed": rad_seed,
+            }
+
+            rad_resp = build_rml_rad_response(rad_cfg)
+
+            # --- Part A: Response Matrix G_k(E) & Bow-Tie Calibration --- #
+            st.markdown("---")
+            st.markdown("### 1. Channel Response Matrix $G_k(E)$ & Bow-Tie Calibration")
+
+            bt_ch_names = [ch[0] for ch in RML_PROTON_CHANNELS[:10]]
+            bt_sel = st.selectbox("Select differential channel for Bow-Tie inspection:", bt_ch_names, index=2, key="rad_bt_ch")
+            bt_idx = bt_ch_names.index(bt_sel)
+
+            fig_rbt = plot_rml_response_and_bowtie(rad_resp, ch_idx=bt_idx)
+            st.pyplot(fig_rbt)
+            plt.close(fig_rbt)
+
+            # --- Part B: Interactive Instantaneous Spectrum --- #
+            st.markdown("---")
+            st.markdown("### 2. Instantaneous Proton Spectrum (Synthetic Input vs RML-RAD Measured)")
+
+            n_pts_rad = len(time_h)
+            rad_snap_idx = st.slider(
+                "Select timestamp to inspect proton energy spectrum (sample index):",
+                0, n_pts_rad - 1, n_pts_rad // 2,
+                key="rad_snap_idx",
+            )
+            t_snap_rad_s = float(time_sec_rad[rad_snap_idx])
+            t_snap_rad_h = float(time_h[rad_snap_idx])
+            dt_acc_snap = dt_sim_rad * int(rad_cad_mult)
+            snap_rad_rng = np.random.default_rng(rad_seed + rad_snap_idx)
+            rad_snap = simulate_rml_rad_single_step(
+                t_snap_rad_s, sim_data["ep_meta"][rad_idx], run_cfg, rad_cfg,
+                resp=rad_resp, dt_acc_s=dt_acc_snap, rng=snap_rad_rng,
+            )
+
+            rm1, rm2, rm3, rm4 = st.columns(4)
+            with rm1:
+                st.metric("Timestamp", f"{t_snap_rad_h:.2f} h")
+                st.caption(f"Integration: {dt_acc_snap:.0f} s")
+            with rm2:
+                st.metric("Total count rate", f"{rad_snap['r_tot_cps']:.1f} cps")
+                st.caption("RML-RAD spec: <50,000 cps")
+            with rm3:
+                st.metric("Dead-time loss", f"{100.0 * rad_snap['dt_frac']:.2f}%")
+                st.caption("RML-RAD spec: <10%")
+            with rm4:
+                st.metric(r"P11 ($>500\ \mathrm{MeV}$) [pfu]", f"{rad_snap['j_meas'][10]:.3f}")
+                st.caption(f"Input: {rad_snap['j_true_at_eff'][10]:.3f} pfu")
+
+            fig_rspec = plot_rml_snapshot_spectrum(
+                rad_snap, rad_resp,
+                title_prefix=rf"Node {rad_idx+1} at $t = {t_snap_rad_h:.2f}\ \mathrm{{h}}$ ($\Delta t = {dt_acc_snap:.0f}\ \mathrm{{s}}$)",
+            )
+            st.pyplot(fig_rspec)
+            plt.close(fig_rspec)
+
+            # --- Part C: Full Time-Series Transfer Function --- #
+            st.markdown("---")
+            st.markdown("### 3. Full Time-Series Transfer Function (Synthetic Input vs RML-RAD Measured)")
+
+            run_rad_btn = st.button(
+                f"Run RML-RAD transfer function on full time series (Node {rad_idx+1}, N = {n_pts_rad // int(rad_cad_mult)})",
+                type="primary",
+                key="run_rad_ts_btn",
+            )
+
+            rad_cache_key = (rad_idx, tuple(sorted(rad_cfg.items())))
+            if run_rad_btn:
+                with st.spinner("Folding proton spectra through RML-RAD G_k(E), Poisson noise, dead-time & Bow-Tie inversion..."):
+                    t0_rad = time.perf_counter()
+                    rad_ts = run_rml_rad_timeseries(
+                        time_sec_rad, sim_data["ep_meta"][rad_idx], run_cfg, rad_cfg
+                    )
+                    elapsed_rad = time.perf_counter() - t0_rad
+                    st.session_state["rad_results"] = {
+                        "key": rad_cache_key,
+                        "node_idx": rad_idx,
+                        "cfg": rad_cfg,
+                        "data": rad_ts,
+                        "elapsed": elapsed_rad,
+                    }
+
+            rad_state = st.session_state.get("rad_results", None)
+            if rad_state is not None and rad_state["key"] == rad_cache_key:
+                rad_ts = rad_state["data"]
+                st.success(f"RML-RAD transfer function completed in {rad_state['elapsed']:.2f} s.")
+
+                t_rad_h = rad_ts["time_h"]
+                j_t = rad_ts["j_true_ch"]
+                j_m = rad_ts["j_meas_ch"]
+                pfu10_t = rad_ts["pfu10_true"]
+                pfu10_m = rad_ts["pfu10_meas"]
+                pfu100_t = rad_ts["pfu100_true"]
+                pfu100_m = rad_ts["pfu100_meas"]
+
+                peak_cps = float(np.max(rad_ts["r_tot_cps"]))
+                peak_dt_pct = float(100.0 * np.max(rad_ts["dt_frac"]))
+                pk10_t = float(np.max(pfu10_t))
+                pk10_m = float(np.max(pfu10_m))
+
+                # Summary metrics
+                rk1, rk2, rk3, rk4 = st.columns(4)
+                with rk1:
+                    st.metric("Peak count rate", f"{peak_cps:,.1f} cps")
+                    st.caption(f"Peak dead-time: {peak_dt_pct:.2f}% (spec <10% @ 50k)")
+                with rk2:
+                    st.metric(r"Peak $>10\ \mathrm{MeV}$ (Meas / In)", f"{pk10_m:.1f} / {pk10_t:.1f} pfu")
+                    st.caption(f"NOAA scale: {noaa_s_scale(pk10_m)} vs {noaa_s_scale(pk10_t)}")
+                with rk3:
+                    # Relative RMSE on >10 MeV integral flux where signal is significant (>0.1 pfu)
+                    m_sig = pfu10_t > 0.1
+                    if np.any(m_sig):
+                        rmse_10 = float(np.sqrt(np.mean((pfu10_m[m_sig] / pfu10_t[m_sig] - 1.0) ** 2)) * 100.0)
+                    else:
+                        rmse_10 = np.nan
+                    st.metric(r"$>10\ \mathrm{MeV}$ Rel. RMSE", f"{rmse_10:.2f}%" if np.isfinite(rmse_10) else "N/A")
+                    st.caption(f"Peak >100 MeV: {np.max(pfu100_m):.2f} / {np.max(pfu100_t):.2f} pfu")
+                with rk4:
+                    # Check S1 (10 pfu) alert crossing timing error
+                    idx_s1_t = np.where(pfu10_t >= 10.0)[0]
+                    idx_s1_m = np.where(pfu10_m >= 10.0)[0]
+                    if len(idx_s1_t) > 0 and len(idx_s1_m) > 0:
+                        dt_s1_min = float((t_rad_h[idx_s1_m[0]] - t_rad_h[idx_s1_t[0]]) * 60.0)
+                        st.metric("NOAA S1 alert timing error", f"{dt_s1_min:+.1f} min")
+                        st.caption(f"S1 onset: {t_rad_h[idx_s1_m[0]]:.2f} h (in: {t_rad_h[idx_s1_t[0]]:.2f} h)")
+                    else:
+                        st.metric("NOAA S1 threshold", "Not exceeded")
+                        st.caption("Quiet / sub-S1 regime")
+
+                cb = sim_data["cme_bounds"][rad_idx]
+                ht = sim_data["hcs_time"][rad_idx]
+                sb = sim_data["sheath_bounds"][rad_idx]
+
+                rtab_spec, rtab_mc, rtab_gcr, rtab_noaa, rtab_cnt = st.tabs([
+                    "2D Dynamic Spectrogram",
+                    "Multi-Channel & Single-Channel Fluxes",
+                    "GCR & Forbush Decrease (>500 MeV)",
+                    "NOAA Integral Fluxes (>10 & >100 MeV)",
+                    "Count Rate & Dead Time",
+                ])
+
+                with rtab_spec:
+                    fig_rsg = plot_rml_dynamic_spectrogram(
+                        t_rad_h, j_t, j_m, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb
+                    )
+                    st.pyplot(fig_rsg)
+                    plt.close(fig_rsg)
+
+                with rtab_mc:
+                    fig_rmc = plot_rml_multichannel_overview(
+                        t_rad_h, j_t, j_meas_ch=j_m, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                        title=rf"Node {rad_idx+1}: Proton Differential Fluxes (P1-P10; dashed = input, solid = RML-RAD)",
+                    )
+                    st.pyplot(fig_rmc)
+                    plt.close(fig_rmc)
+
+                    ch_names_all = [ch[0] for ch in RML_PROTON_CHANNELS]
+                    ch_sel_cmp = st.selectbox("Inspect individual channel comparison:", ch_names_all, index=2, key="rad_ch_cmp")
+                    k_cmp = ch_names_all.index(ch_sel_cmp)
+                    ylbl_k = r"$J\,\,[\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}]$" if RML_PROTON_CHANNELS[k_cmp][4] else r"$j\,\,[\mathrm{cm}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\mathrm{MeV}^{-1}]$"
+                    fig_rch = plot_pla_timeseries_comparison(
+                        t_rad_h, j_t[k_cmp], np.where(j_m[k_cmp] > 0.0, j_m[k_cmp], np.nan),
+                        rf"Node {rad_idx+1}: {ch_sel_cmp} - Synthetic Input vs RML-RAD Measured",
+                        ylbl_k, is_log=True, cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                    )
+                    st.pyplot(fig_rch)
+                    plt.close(fig_rch)
+
+                with rtab_gcr:
+                    fig_rfd, mod_t_fd, mod_m_1h = plot_rml_gcr_forbush(
+                        t_rad_h, j_t[10], j_m[10], rad_ts["dt_acc_s"],
+                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                        title=rf"Node {rad_idx+1}: GCR Modulation & Forbush Decrease (P11: $>500\ \mathrm{{MeV}}$)",
+                    )
+                    st.pyplot(fig_rfd)
+                    plt.close(fig_rfd)
+                    st.caption(
+                        rf"Peak GCR depression (P11 $>500\ \mathrm{{MeV}}$): input $= {np.min(mod_t_fd):+.2f}\%$ vs "
+                        rf"RML-RAD 1-h mean $= {np.min(mod_m_1h):+.2f}\%$."
+                    )
+
+                with rtab_noaa:
+                    fig_rno = plot_rml_noaa_integral(
+                        t_rad_h, pfu10_t, pfu10_m, pfu100_t, pfu100_m,
+                        cme_bounds=cb, hcs_time=ht, sheath_bounds=sb,
+                    )
+                    st.pyplot(fig_rno)
+                    plt.close(fig_rno)
+
+                with rtab_cnt:
+                    fig_rcnt = plot_rml_countrate_deadtime(
+                        t_rad_h, rad_ts["r_tot_cps"], rad_ts["dt_frac"],
+                        cme_bounds=cb, sheath_bounds=sb,
+                    )
+                    st.pyplot(fig_rcnt)
+                    plt.close(fig_rcnt)
+
+                # Export RML-RAD data
+                st.markdown("#### Export RML-RAD Measured Energetic Proton Data")
+                rad_cols = [t_rad_h]
+                rad_headers = ["Time [h]"]
+                for k_e, (ch_lbl, _, _, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+                    u_str = "pfu" if is_int else "cm^-2 s^-1 sr^-1 MeV^-1"
+                    rad_cols.append(j_t[k_e])
+                    rad_headers.append(f"{ch_lbl}_in [{u_str}]")
+                for k_e, (ch_lbl, _, _, _, is_int) in enumerate(RML_PROTON_CHANNELS):
+                    u_str = "pfu" if is_int else "cm^-2 s^-1 sr^-1 MeV^-1"
+                    rad_cols.append(j_m[k_e])
+                    rad_headers.append(f"{ch_lbl}_meas [{u_str}]")
+                rad_cols.extend([pfu10_t, pfu10_m, pfu100_t, pfu100_m, rad_ts["r_tot_cps"], 100.0 * rad_ts["dt_frac"]])
+                rad_headers.extend([
+                    "J(>10MeV)_in [pfu]", "J(>10MeV)_meas [pfu]",
+                    "J(>100MeV)_in [pfu]", "J(>100MeV)_meas [pfu]",
+                    "Total_Count_Rate [cps]", "Dead_Time [%]",
+                ])
+                rad_arr = np.column_stack(rad_cols)
+                rad_legend = "\n".join(f" {k+1}: {name}" for k, name in enumerate(rad_headers))
+                rad_hdr = (
+                    f"RML-RAD Transfer Function Output (REMRED Ltd 11 Proton Channels)\n"
+                    f"Node: {rad_idx+1} | r = {r_probes[rad_idx]:.2f} au | lon = {lon_probes[rad_idx]:.2f} deg\n"
+                    f"G_LE = {rad_cfg['g_le_cm2_sr']} cm^2 sr | G_HE = {rad_cfg['g_he_cm2_sr']} cm^2 sr | "
+                    f"Dead-time = {rad_cfg['dead_time_us']} us ({'ON' if rad_cfg['enable_deadtime'] else 'OFF'}, {rad_cfg['noise_order']}) | "
+                    f"Cadence = {rad_ts['dt_acc_s']:.0f} s\n"
+                    f"{'-'*60}\nColumns:\n{rad_legend}"
+                )
+                rad_buf = io.StringIO()
+                np.savetxt(rad_buf, rad_arr, fmt="%.6e", header=rad_hdr, comments="# ")
+                st.download_button(
+                    label=f"Download RML-RAD input + measured txt ({rad_arr.shape[1]} columns)",
+                    data=rad_buf.getvalue(),
+                    file_name=f"RML_RAD_Node_{rad_idx+1}_{r_probes[rad_idx]:.2f}au.txt",
+                    mime="text/plain",
+                    key="download_rad_btn",
+                )
+            elif rad_state is not None:
+                st.info("Instrument parameters or selected node changed. Click the button above to recompute the full RML-RAD time series.")
 
 if __name__ == "__main__":
     main()
